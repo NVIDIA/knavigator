@@ -63,3 +63,32 @@ jobs:
       env:
         SCHEDULER: ${{ matrix.scheduler }}
       run: ./tests/ci/test_"${SCHEDULER}".sh
+
+  conformance:
+    name: conformance-${{ matrix.scheduler }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scheduler: [k8s, volcano, yunikorn]
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+
+    - name: Build
+      run: make build
+
+    - name: Create k8s Kind Cluster
+      uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+
+    - name: Run conformance tests
+      env:
+        SCHEDULER: ${{ matrix.scheduler }}
+      run: ./tests/ci/test_conformance.sh "${SCHEDULER}"
