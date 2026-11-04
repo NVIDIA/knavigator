@@ -231,22 +231,50 @@ func (r *Recorder) PushTo(ctx context.Context, url, run string, interval time.Du
 	r.pusher = NewPusher(url, run)
 	r.pusher.SetSpeedup(speedup)
 	r.pusher.Start(r.snapshot, func(pods []Pod) (Summary, error) {
-		list, err := r.listNodes(ctx)
-		if err != nil {
-			return Summary{}, err
-		}
-		nodes, racks, capacity, maxNode := r.gpuCapacity(list)
-		held, _ := r.heldGPUs(nodes)
-		floor := DefaultBSLDFloor
-		if speedup > 1 {
-			floor = time.Duration(float64(floor) / speedup)
-		}
-		s := Summarize(pods, r.onServerClock(jobs()), capacity, latest(r.now(), lastRecorded(pods)), Options{MaxNodeGPUs: maxNode, NodeGPUs: nodes, NodeHeldGPUs: held, NodeRacks: racks, BSLDFloor: floor, Speedup: speedup})
-		if speedup > 1 {
-			s.ScaleTime(speedup)
-		}
-		return s, nil
+		return r.partial(ctx, pods, jobs(), speedup)
 	}, interval)
+}
+
+// partial summarizes the run so far, in simulated time.
+func (r *Recorder) partial(ctx context.Context, pods []Pod, jobs []Job, speedup float64) (Summary, error) {
+	list, err := r.listNodes(ctx)
+	if err != nil {
+		return Summary{}, err
+	}
+	nodes, racks, capacity, maxNode := r.gpuCapacity(list)
+	held, _ := r.heldGPUs(nodes)
+	floor := DefaultBSLDFloor
+	if speedup > 1 {
+		floor = time.Duration(float64(floor) / speedup)
+	}
+	s := Summarize(pods, r.onServerClock(jobs), capacity, latest(r.now(), lastRecorded(pods)), Options{MaxNodeGPUs: maxNode, NodeGPUs: nodes, NodeHeldGPUs: held, NodeRacks: racks, BSLDFloor: floor, Speedup: speedup})
+	if speedup > 1 {
+		s.ScaleTime(speedup)
+	}
+	return s, nil
+}
+
+// ReportEvery writes the summary of the run so far to dir/partial-<n>.json every interval, so a
+// run that never drains still leaves numbers behind. Each file covers the whole run to that point.
+func (r *Recorder) ReportEvery(ctx context.Context, dir string, interval time.Duration, jobs func() []Job, speedup float64) {
+	go func() {
+		for n := 1; ; n++ {
+			select {
+			case <-ctx.Done():
+				return
+			case <-r.stop:
+				return
+			case <-time.After(interval):
+			}
+			s, err := r.partial(ctx, r.snapshot(), jobs(), speedup)
+			if err == nil {
+				err = writeJSON(filepath.Join(dir, fmt.Sprintf("partial-%03d.json", n)), s)
+			}
+			if err != nil {
+				log.Warningf("Results: partial report %d failed: %v", n, err)
+			}
+		}
+	}()
 }
 
 // Abort closes events.jsonl and marks a run that ended early as aborted, so dashboards do not show
@@ -586,6 +614,9 @@ func prepareDir(dir string) error {
 // writeJSON writes v as indented JSON with a trailing newline, as results.json and manifest.json are
 // written.
 func writeJSON(path string, v any) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
