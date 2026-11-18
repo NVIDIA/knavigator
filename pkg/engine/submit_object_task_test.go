@@ -775,3 +775,64 @@ func TestSubmitObjTaskCleanupSkipsPreExisting(t *testing.T) {
 		"/apis/g/v/namespaces/default/widgets/job2",
 	}, deleted, "cleanup deletes the created objects and only those")
 }
+
+// A Create that fails after canExist found an object present must not hand
+// that object to cleanup: the partial info keeps the skip.
+func TestSubmitObjTaskCleanupSkipsPreExistingAfterAFailure(t *testing.T) {
+	const objJSON = `{"apiVersion":"g/v","kind":"Job","metadata":{"name":"placeholder","namespace":"default"}}`
+	var mu sync.Mutex
+	var deleted []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			if r.URL.Path != "/apis/g/v/namespaces/default/jobs/job1" {
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`)
+				return
+			}
+		case http.MethodPost:
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"InternalError","code":500}`)
+			return
+		case http.MethodDelete:
+			mu.Lock()
+			deleted = append(deleted, r.URL.Path)
+			mu.Unlock()
+			fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Success"}`)
+			return
+		}
+		fmt.Fprint(w, objJSON)
+	}))
+	defer ts.Close()
+
+	cfg := &rest.Config{Host: ts.URL, ContentConfig: rest.ContentConfig{GroupVersion: &schema.GroupVersion{Group: "g", Version: "v"}}}
+	client, err := dynamic.NewForConfig(cfg)
+	require.NoError(t, err)
+
+	eng, err := New(nil, &CleanupInfo{Enabled: true, Timeout: 10 * time.Second}, true)
+	require.NoError(t, err)
+	eng.dynamicClient = client
+	tpl := template.Must(template.New("job").Parse("apiVersion: g/v\nkind: Job\nmetadata:\n  name: {{._NAME_}}\n  namespace: default\nspec: {}\n"))
+	eng.objTypeMap["reg"] = &RegisterObjParams{
+		gvr:        []schema.GroupVersionResource{{Group: "g", Version: "v", Resource: "jobs"}},
+		objTpl:     []*template.Template{tpl},
+		NameFormat: "job{{._ENUM_}}",
+	}
+
+	utils.SetObjectID(0)
+	task := &SubmitObjTask{
+		BaseTask:            BaseTask{taskType: TaskSubmitObj, taskID: "submit"},
+		submitObjTaskParams: submitObjTaskParams{RefTaskID: "reg", Count: 2, CanExist: true, Params: map[string]interface{}{}},
+		client:              client,
+		accessor:            eng,
+	}
+	require.ErrorContains(t, task.Exec(context.Background()), "failed to create resource")
+
+	require.NoError(t, eng.Reset(context.Background()))
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Equal(t, []string{"/apis/g/v/namespaces/default/jobs/job2"}, deleted,
+		"cleanup deletes the object whose Create failed and keeps the one that was already there")
+}
