@@ -229,6 +229,11 @@ func strandedGPUHours(pods []Pod, nodes, held map[string]float64, first, last ti
 	for node, g := range held {
 		used[node] = g
 	}
+	// free counts the nodes by their free GPUs, so a step reads a few counts instead of every node.
+	free := map[float64]int{}
+	for node, capacity := range nodes {
+		free[capacity-used[node]]++
+	}
 	waiting := map[float64]int{}
 	stranded := func() float64 {
 		smallest := math.Inf(1)
@@ -241,9 +246,9 @@ func strandedGPUHours(pods []Pod, nodes, held map[string]float64, first, last ti
 			return 0
 		}
 		var gpus float64
-		for node, capacity := range nodes {
-			if f := capacity - used[node]; f > 0 && f < smallest {
-				gpus += f
+		for f, n := range free {
+			if f > 0 && f < smallest {
+				gpus += f * float64(n)
 			}
 		}
 		return gpus
@@ -264,7 +269,9 @@ func strandedGPUHours(pods []Pod, nodes, held map[string]float64, first, last ti
 		if c.wait != 0 {
 			waiting[c.gpus] += c.wait
 		} else {
+			free[nodes[c.node]-used[c.node]]--
 			used[c.node] += c.gpus
+			free[nodes[c.node]-used[c.node]]++
 		}
 	}
 	hold(last)
