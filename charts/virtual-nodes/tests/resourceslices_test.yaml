@@ -1,0 +1,228 @@
+suite: resourceslices
+templates:
+  - templates/nodes.yaml
+tests:
+  - it: publishes the gpus shorthand as a gpu.nvidia.com ResourceSlice
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          gpus:
+            count: 2
+            product: NVIDIA-H100-80GB-HBM3
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: ResourceSlice
+        documentIndex: 1
+      - isAPIVersion:
+          of: resource.k8s.io/v1
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: virtual-gpu4-c7c87a0057-gpu-nvidia-com
+        documentIndex: 1
+      - equal:
+          path: spec
+          value:
+            driver: gpu.nvidia.com
+            nodeName: virtual-gpu4-c7c87a0057
+            pool:
+              name: virtual-gpu4-c7c87a0057
+              generation: 1
+              resourceSliceCount: 1
+            devices:
+              - name: device-0
+                attributes:
+                  productName:
+                    string: NVIDIA-H100-80GB-HBM3
+                  type:
+                    string: gpu
+              - name: device-1
+                attributes:
+                  productName:
+                    string: NVIDIA-H100-80GB-HBM3
+                  type:
+                    string: gpu
+        documentIndex: 1
+
+  - it: omits productName when gpus has no product
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          gpus:
+            count: 1
+    asserts:
+      - equal:
+          path: spec.devices
+          value:
+            - name: device-0
+              attributes:
+                type:
+                  string: gpu
+        documentIndex: 1
+      - notExists:
+          path: metadata.labels["nvidia.com/gpu.product"]
+        documentIndex: 0
+
+  - it: publishes no GPU ResourceSlice when dra is false
+    set:
+      nodes:
+        - type: gpu4
+          count: 2
+          gpus:
+            count: 8
+            dra: false
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: Node
+
+  - it: gives each node its own slices
+    set:
+      nodes:
+        - type: gpu4
+          count: 2
+          gpus:
+            count: 1
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: spec.nodeName
+          value: virtual-gpu4-c7c87a0057
+        documentIndex: 1
+      - equal:
+          path: spec.nodeName
+          value: virtual-gpu4-d02d88c30d
+        documentIndex: 3
+
+  - it: publishes resourceSlices for other drivers, before the GPU slice
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          resourceSlices:
+            - driver: nic.example.com
+              devices: 2
+              attributes:
+                speed:
+                  int: 400
+            - driver: fpga.example.com
+              devices: 1
+          gpus:
+            count: 1
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: metadata.name
+          value: virtual-gpu4-c7c87a0057-nic-example-com
+        documentIndex: 1
+      - equal:
+          path: spec.devices
+          value:
+            - name: device-0
+              attributes:
+                speed:
+                  int: 400
+            - name: device-1
+              attributes:
+                speed:
+                  int: 400
+        documentIndex: 1
+      - equal:
+          path: spec.devices
+          value:
+            - name: device-0
+        documentIndex: 2
+      - equal:
+          path: spec.driver
+          value: gpu.nvidia.com
+        documentIndex: 3
+
+  - it: rejects a driver that is not a DNS subdomain
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          resourceSlices:
+            - driver: Nic_Bad
+              devices: 1
+    asserts:
+      - failedTemplate:
+          errorMessage: 'resourceSlices driver "Nic_Bad" must be a DNS subdomain such as nic.example.com'
+
+  # dra-driver-cpu layout: socket s holds cores s*coresPerSocket upward; an SMT sibling is that
+  # CPU plus sockets*coresPerSocket. 2 sockets of 4 cores: 8 cores, 16 CPUs with SMT.
+  - it: publishes the cpus shorthand as one dra.cpu device per socket, with SMT siblings
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 1
+          cpus:
+            sockets: 2
+            coresPerSocket: 4
+            smt: true
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: virtual-cpu.x86-0e7eb20b49-dra-cpu
+        documentIndex: 1
+      - equal:
+          path: spec.driver
+          value: dra.cpu
+        documentIndex: 1
+      - equal:
+          path: spec.devices
+          value:
+            - name: cpudevsocket000
+              attributes:
+                dra.cpu/cpuIDs: {string: "0-3,8-11"}
+                dra.cpu/numCPUs: {int: 8}
+                dra.cpu/smtEnabled: {bool: true}
+                dra.cpu/smtLayout: {string: "0-15>8"}
+                dra.cpu/socketID: {int: 0}
+              capacity:
+                dra.cpu/cpu: {value: "8"}
+              allowMultipleAllocations: true
+            - name: cpudevsocket001
+              attributes:
+                dra.cpu/cpuIDs: {string: "4-7,12-15"}
+                dra.cpu/numCPUs: {int: 8}
+                dra.cpu/smtEnabled: {bool: true}
+                dra.cpu/smtLayout: {string: "0-15>8"}
+                dra.cpu/socketID: {int: 1}
+              capacity:
+                dra.cpu/cpu: {value: "8"}
+              allowMultipleAllocations: true
+        documentIndex: 1
+
+  - it: publishes the cpus shorthand without SMT siblings when smt is off
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 1
+          cpus:
+            sockets: 1
+            coresPerSocket: 4
+    asserts:
+      - equal:
+          path: spec.devices
+          value:
+            - name: cpudevsocket000
+              attributes:
+                dra.cpu/cpuIDs: {string: "0-3"}
+                dra.cpu/numCPUs: {int: 4}
+                dra.cpu/smtEnabled: {bool: false}
+                dra.cpu/smtLayout: {string: "0-3"}
+                dra.cpu/socketID: {int: 0}
+              capacity:
+                dra.cpu/cpu: {value: "4"}
+              allowMultipleAllocations: true
+        documentIndex: 1
