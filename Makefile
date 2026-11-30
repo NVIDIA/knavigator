@@ -23,6 +23,11 @@ IMAGE_REPO ?=docker.io/nvidia/knavigator
 GIT_REF =$(shell git rev-parse --abbrev-ref HEAD)
 IMAGE_TAG ?=$(GIT_REF)
 
+# Minimum total statement coverage, in percent, that make verify-coverage
+# and CI accept: the total on 2026-11-30, 79.6% in three runs, rounded down.
+# Raise it when tests add coverage.
+COVERAGE_FLOOR ?= 79
+
 .PHONY: build
 build:
 	@for target in $(TARGETS); do        \
@@ -40,10 +45,12 @@ clean:
 	  rm -f $(OUTPUT_DIR)/$${target};         \
 	done
 
+# Same coverage flags as the Test step of the test job in
+# .github/workflows/go.yml, so the local total matches the one CI checks.
 .PHONY: test
 test:
 	@echo running tests
-	go test -coverprofile=coverage.out -covermode=atomic ./...
+	go test -coverpkg=./... -coverprofile=coverage.out -covermode=atomic ./...
 
 .PHONY: fmt
 fmt:
@@ -67,6 +74,14 @@ lint:
 verify-boilerplate:
 	hack/verify-boilerplate_test.sh
 	hack/verify-boilerplate.sh
+
+# Fails if the total coverage in coverage.out, written by make test, is below
+# COVERAGE_FLOOR. The script's own tests run first, so a broken check cannot
+# pass unnoticed.
+.PHONY: verify-coverage
+verify-coverage:
+	hack/verify-coverage_test.sh
+	hack/verify-coverage.sh coverage.out $(COVERAGE_FLOOR)
 
 .PHONY: mod
 mod:
