@@ -63,6 +63,7 @@ type Args struct {
 	leftovers    bool
 	rackLabel    string
 	baseline     string
+	thresholds   string
 	profile      string
 	topologyKeys string
 	imageNS      string
@@ -96,12 +97,13 @@ func mainInternal() error {
 	flag.StringVar(&args.imageNS, "results.image-namespaces", "", "comma-separated namespaces, such as the scheduler's, whose pods' images manifest.json records, besides the control-plane pods (requires 'results')")
 	flag.StringVar(&args.topologyKeys, "results.topology-labels", "", "comma-separated node label keys of topology levels, such as example.com/block; manifest.json counts the distinct values of each, and of 'results.rack-label', over the GPU nodes (requires 'results')")
 	flag.StringVar(&args.baseline, "aggregate.baseline", "", "glob of -results directories to compare against; adds each metric's difference from them and its 95% interval (requires 'aggregate')")
+	flag.StringVar(&args.thresholds, "aggregate.thresholds", "", "YAML file of limits on metric means; exits non-zero, listing each failed limit, after printing the JSON (requires 'aggregate')")
 
 	log.InitFlags(nil)
 	flag.Parse()
 
 	if len(args.aggregate) != 0 {
-		return aggregate(os.Stdout, args.aggregate, args.baseline)
+		return aggregate(os.Stdout, args.aggregate, args.baseline, args.thresholds)
 	}
 
 	if err := validate(&args); err != nil {
@@ -304,10 +306,17 @@ func submittedJobs(eng *engine.Eng) []results.Job {
 	return jobs
 }
 
-func aggregate(w io.Writer, pattern, baseline string) error {
+func aggregate(w io.Writer, pattern, baseline, thresholdsPath string) error {
 	dirs, err := resultDirs(pattern)
 	if err != nil {
 		return err
+	}
+	// Load before the runs, so a bad thresholds file fails fast.
+	var thresholds []results.Threshold
+	if len(thresholdsPath) != 0 {
+		if thresholds, err = results.LoadThresholds(thresholdsPath); err != nil {
+			return err
+		}
 	}
 	var spreads map[string]results.Spread
 	if len(baseline) == 0 {
@@ -324,7 +333,10 @@ func aggregate(w io.Writer, pattern, baseline string) error {
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
-	return enc.Encode(spreads)
+	if err := enc.Encode(spreads); err != nil {
+		return err
+	}
+	return results.CheckThresholds(spreads, thresholds)
 }
 
 func resultDirs(pattern string) ([]string, error) {
@@ -348,6 +360,10 @@ func resultDirs(pattern string) ([]string, error) {
 func validate(args *Args) error {
 	if len(args.baseline) != 0 && len(args.aggregate) == 0 {
 		return fmt.Errorf("'aggregate.baseline' requires 'aggregate'")
+	}
+
+	if len(args.thresholds) != 0 && len(args.aggregate) == 0 {
+		return fmt.Errorf("'aggregate.thresholds' requires 'aggregate'")
 	}
 
 	if len(args.workflow) == 0 && args.port == 0 {

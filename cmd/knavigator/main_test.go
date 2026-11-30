@@ -98,7 +98,7 @@ func TestAggregateBaseline(t *testing.T) {
 	a, b := filepath.Join(root, "a-*"), filepath.Join(root, "b-*")
 
 	var out bytes.Buffer
-	require.NoError(t, aggregate(&out, a, b))
+	require.NoError(t, aggregate(&out, a, b, ""))
 	require.Contains(t, out.String(), "{\n  \"makespan_sec\": {")
 	require.Contains(t, out.String(), `"vs_baseline": {
       "n": 2,
@@ -115,7 +115,7 @@ func TestAggregateBaseline(t *testing.T) {
 	require.Equal(t, -21.0, got["makespan_sec"].VsBaseline.Diff)
 
 	out.Reset()
-	require.NoError(t, aggregate(&out, a, ""))
+	require.NoError(t, aggregate(&out, a, "", ""))
 	require.NotContains(t, out.String(), "vs_baseline")
 	var plain map[string]results.Spread
 	require.NoError(t, json.Unmarshal(out.Bytes(), &plain))
@@ -123,15 +123,15 @@ func TestAggregateBaseline(t *testing.T) {
 	require.Nil(t, plain["makespan_sec"].VsBaseline)
 
 	out.Reset()
-	require.NoError(t, aggregate(&out, a, filepath.Join(root, "b-1")))
+	require.NoError(t, aggregate(&out, a, filepath.Join(root, "b-1"), ""))
 	require.Contains(t, out.String(), `"diff": -19,
       "ci95": null,`, "one baseline run has no interval")
 
-	require.EqualError(t, aggregate(&out, filepath.Join(root, "c-*"), b), "no directories match \""+filepath.Join(root, "c-*")+"\"")
-	require.EqualError(t, aggregate(&out, a, "["), `"[": syntax error in pattern`)
-	require.EqualError(t, aggregate(&out, filepath.Join(root, "*"), b), filepath.Join(root, "b-1")+" is both a run and a baseline run")
+	require.EqualError(t, aggregate(&out, filepath.Join(root, "c-*"), b, ""), "no directories match \""+filepath.Join(root, "c-*")+"\"")
+	require.EqualError(t, aggregate(&out, a, "[", ""), `"[": syntax error in pattern`)
+	require.EqualError(t, aggregate(&out, filepath.Join(root, "*"), b, ""), filepath.Join(root, "b-1")+" is both a run and a baseline run")
 	require.NoError(t, os.Remove(filepath.Join(root, "b-2", "results.json")))
-	require.ErrorIs(t, aggregate(&out, a, b), os.ErrNotExist)
+	require.ErrorIs(t, aggregate(&out, a, b, ""), os.ErrNotExist)
 }
 
 func TestValidateProfile(t *testing.T) {

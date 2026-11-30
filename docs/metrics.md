@@ -208,3 +208,24 @@ Take turns between the configurations, one run of each and then the next round, 
 With five runs a side, `clear` is a screen rather than a strict test: between two identical configurations, about one varying metric in eight reads `clear` by chance. Pick the metrics that matter before the runs, and do not read one `clear` among many as a result.
 
 A difference belongs to the configuration only when both sides replayed the same trace, so `-aggregate.baseline` refuses a side whose runs reported different `trace_digest` values and two sides with different ones. It also refuses a run that both globs match, since each side is resampled on its own. When only one side reports a `trace_digest`, or only some runs on a side do, it logs a warning and compares them anyway.
+
+### Thresholds
+
+To fail on a regression, give `-aggregate.thresholds` a YAML list of limits. Each entry names a metric as `-aggregate` does, without its labels:
+
+- `metric`: the metric name, such as `job_wait_sec`.
+- `stat`: the statistic of a stats object, such as `p95` or `mean`.
+- `labels`: the row of a list, such as `{bucket: "17+"}`.
+- `limit`: the bound on the metric's `mean` across the runs.
+- `expectLower`: the mean must be below `limit`. Without it, the mean must be above `limit`. A mean equal to `limit` fails, as in the Kubernetes scheduler_perf thresholds.
+
+```yaml
+- {metric: job_wait_sec, stat: p95, limit: 120, expectLower: true}
+- {metric: gpu_utilization, limit: 0.8}
+```
+
+```bash
+./bin/knavigator -aggregate './out/kueue-*' -aggregate.thresholds thresholds.yaml > kueue.json
+```
+
+`-aggregate` still prints the JSON. It then exits non-zero and lists each failed limit, such as `job_wait_sec{stat=p95}: mean 131 is not below the limit 120`. A metric that no run reported fails too, so a renamed metric does not pass unnoticed. To check one run, point `-aggregate` at its directory alone.
