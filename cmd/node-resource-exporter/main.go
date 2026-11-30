@@ -92,26 +92,26 @@ func mainInternal(args *args) error {
 	// Prometheus target
 	g.Add(
 		func() error {
-			log.Infof("Starting Node Resource Exporter on port %d", args.port)
+			log.InfoS("Starting Node Resource Exporter", "port", args.port)
 			return promServer.ListenAndServe()
 		},
 		func(err error) {
-			log.Infof("Stopping Node Resource Exporter: %v", err)
+			log.InfoS("Stopping Node Resource Exporter", "err", err)
 			if err := promServer.Shutdown(ctx); err != nil {
-				log.Infof("Error during server shutdown: %v", err)
+				log.ErrorS(err, "Node Resource Exporter shutdown failed")
 			}
-			log.Infof("Stopped Node Resource Exporter")
+			log.InfoS("Stopped Node Resource Exporter")
 		})
 	// Resource sampling loop
 	g.Add(
 		func() error {
-			log.Infof("Starting sampling loop")
+			log.InfoS("Starting sampling loop")
 			return startResourceSamplingLoop(ctx, kubeClient, args.namespace, splitNonEmpty(args.resources), nodeLabels)
 		},
 		func(err error) {
-			log.Infof("Stopping sampling loop: %v", err)
+			log.InfoS("Stopping sampling loop", "err", err)
 			cancel()
-			log.Infof("Stopped sampling loop")
+			log.InfoS("Stopped sampling loop")
 		})
 
 	return g.Run()
@@ -132,7 +132,7 @@ func splitNonEmpty(s string) []string {
 }
 
 func startResourceSamplingLoop(ctx context.Context, kubeClient *kubernetes.Clientset, namespace string, resources, nodeLabels []string) error {
-	defer log.Infof("Exited sampling loop")
+	defer log.InfoS("Exited sampling loop")
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 
