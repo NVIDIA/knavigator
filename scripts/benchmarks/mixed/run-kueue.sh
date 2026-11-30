@@ -32,7 +32,8 @@ done
 # SubmitObj keeps an existing ClusterQueue, so a quota from an earlier -var gpuQuota would stay.
 "${KUBECTL[@]}" delete clusterqueues.kueue.x-k8s.io team --ignore-not-found
 
-# The traces cover about a simulated day, so replay them 60 times faster by default.
-# TRACE=burst replays run-burst.yaml instead of run-mixed.yaml.
+# The day-long traces replay 60 times faster by default; pass -speedup 1 for mix-probes, which runs
+# in real seconds.
+# TRACE=burst or TRACE=mix-probes replays that trace instead of run-mixed.yaml.
 $REPO_HOME/bin/knavigator -speedup 60 "$@" \
   -workflow "$REPO_HOME/resources/benchmarks/mixed/workflows/{config-nodes.yaml,config-kueue.yaml,run-${TRACE:-mixed}.yaml}"
