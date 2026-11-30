@@ -125,7 +125,7 @@ func (task *RegisterObjTask) validate(params map[string]interface{}) error {
 		}
 
 		gvk := schema.FromAPIVersionAndKind(ver, kind)
-		log.Infof("Register %s", gvk.String())
+		log.InfoS("Registering object type", "gvk", gvk)
 		task.gvk = append(task.gvk, gvk)
 
 		objTpl, err := template.New(gvk.String()).Parse(block)

@@ -262,7 +262,7 @@ func (r *Recorder) partial(ctx context.Context, pods []Pod, jobs []Job, speedup 
 func (r *Recorder) ReportEvery(ctx context.Context, dir string, interval time.Duration, jobs func() []Job, speedup float64) {
 	// Numbering restarts at 1, so files left by an earlier run would look current.
 	if old, _ := filepath.Glob(filepath.Join(dir, "partial-*.json")); len(old) > 0 {
-		log.Infof("Results: removing %d partial files from an earlier run", len(old))
+		log.InfoS("Results: removing partial files from an earlier run", "count", len(old))
 		for _, f := range old {
 			_ = os.Remove(f)
 		}
@@ -310,7 +310,7 @@ func (r *Recorder) Abort() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := r.pusher.Abort(ctx, r.snapshot()); err != nil {
-		log.Warningf("Results: push of the aborted run failed: %v", err)
+		log.ErrorS(err, "Results: push of the aborted run failed")
 	}
 }
 
@@ -519,7 +519,7 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 	// Two idle polls in a row give controllers time to create the next pods.
 	for idleCount := 0; idleCount < 2; {
 		if time.Now().After(deadline) {
-			log.Warningf("Results: run did not drain within %s; recording pods as they are", timeout)
+			log.ErrorS(nil, "Results: run did not drain in time; recording pods as they are", "timeout", timeout)
 			drained = false
 			break
 		}
@@ -532,7 +532,7 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 		if n := progress(pods); n != lastCount {
 			lastCount, lastProgress = n, time.Now()
 		} else if stall > 0 && idleCount == 0 && time.Since(lastProgress) > stall {
-			log.Warningf("Results: no pod was placed or finished for %s; stopping the run and recording pods as they are", stall)
+			log.ErrorS(nil, "Results: no pod was placed or finished for too long; stopping the run and recording pods as they are", "stall", stall)
 			drained, stalled = false, true
 			break
 		}
@@ -561,10 +561,11 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 	nodes, racks, capacity, maxNode := r.gpuCapacity(nodeList)
 	held, heldTotal := r.heldGPUs(nodes)
 	if r.harness.leftoverGPUs != nil && capacity <= 0 {
-		log.Warningf("Results: GPU capacity is %g after subtracting the %g GPUs that pods from before the run hold; gpu_utilization and idle_waiting_gpu_hours read 0", capacity, heldTotal)
+		log.InfoS("Results: GPU capacity is 0 or less after subtracting the GPUs that pods from before the run hold; gpu_utilization and idle_waiting_gpu_hours read 0",
+			"capacity", capacity, "heldGPUs", heldTotal)
 	}
 	if r.rackLabel != "" && len(racks) == 0 {
-		log.Warningf("Results: no GPU node has the label %q", r.rackLabel)
+		log.InfoS("Results: no GPU node has the label", "label", r.rackLabel)
 	}
 	pods := r.snapshot()
 	end = latest(end, lastRecorded(pods))
@@ -584,12 +585,12 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 	if r.pusher != nil {
 		r.pusher.Stop()
 		if err := r.pusher.Final(ctx, summary, pods); err != nil {
-			log.Warningf("Results: final push failed: %v", err)
+			log.ErrorS(err, "Results: final push failed")
 		}
 	}
-	log.Infof("Results: %d pods (%d unscheduled), %d/%d jobs started, makespan %.0fs, GPU utilization %.1f%%, job wait p95 %.0fs",
-		summary.Pods, summary.PodsUnscheduled, summary.JobsStarted, summary.Jobs,
-		summary.MakespanSec, 100*summary.GPUUtilization, summary.JobWaitSec.P95)
+	log.InfoS("Results: run summary",
+		"pods", summary.Pods, "podsUnscheduled", summary.PodsUnscheduled, "jobsStarted", summary.JobsStarted, "jobs", summary.Jobs,
+		"makespanSec", summary.MakespanSec, "gpuUtilization", summary.GPUUtilization, "jobWaitP95Sec", summary.JobWaitSec.P95)
 
 	// events.jsonl stops before the other files are written. Its error does not lose the run.
 	eventLogErr := r.eventLog.close()

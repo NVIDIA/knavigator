@@ -109,7 +109,7 @@ func (task *CheckConfigmapTask) compareConfigMaps(data map[string]string) error 
 			return fmt.Errorf("%s: configmap %s/%s does not have key %q", task.ID(), task.Namespace, task.Name, key)
 		}
 		if expected != actual {
-			log.V(4).Infof("configmap mismatch: key: %q actual: %q expected: %q", key, actual, expected)
+			log.V(4).InfoS("Configmap mismatch", "key", key, "actual", actual, "expected", expected)
 			return fmt.Errorf("%s: configmap %s/%s does not match value for key %q", task.ID(), task.Namespace, task.Name, key)
 		}
 	}

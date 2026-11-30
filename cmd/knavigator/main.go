@@ -193,7 +193,7 @@ func mainInternal() error {
 
 	var runErr error
 	for _, workflow := range workflows {
-		log.Infof("Starting workflow %s", workflow.Name)
+		log.InfoS("Starting workflow", "name", workflow.Name)
 		if runErr = runWorkflow(ctx, eng, workflow, rec != nil); runErr != nil {
 			break
 		}

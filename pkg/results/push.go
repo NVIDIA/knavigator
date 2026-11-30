@@ -171,12 +171,12 @@ func (p *Pusher) Abort(ctx context.Context, pods []Pod) error {
 func (p *Pusher) setSummary(s Summary) {
 	data, err := json.Marshal(s)
 	if err != nil {
-		log.Warningf("Results: cannot encode the summary for pushing: %v", err)
+		log.ErrorS(err, "Results: cannot encode the summary for pushing")
 		return
 	}
 	var tree interface{}
 	if err = json.Unmarshal(data, &tree); err != nil {
-		log.Warningf("Results: cannot decode the summary for pushing: %v", err)
+		log.ErrorS(err, "Results: cannot decode the summary for pushing")
 		return
 	}
 	p.mutex.Lock()
@@ -191,7 +191,7 @@ func (p *Pusher) setSummary(s Summary) {
 			sort.Strings(names)
 			vec = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: sm.name, Help: "Run result " + sm.name[len(metricsRoot):] + "."}, names)
 			if err := p.reg.Register(vec); err != nil {
-				log.Warningf("Results: skipping metric %s: %v", sm.name, err)
+				log.ErrorS(err, "Results: skipping metric", "metric", sm.name)
 				continue
 			}
 			p.vecs[sm.name] = vec
@@ -221,13 +221,13 @@ func (p *Pusher) Start(snapshot func() []Pod, summarize func([]Pod) (Summary, er
 				p.observe(pods)
 				if summarize != nil {
 					if s, err := summarize(pods); err != nil {
-						log.Warningf("Results: no summary to push yet: %v", err)
+						log.InfoS("Results: no summary to push yet", "err", err)
 					} else {
 						p.setSummary(s)
 					}
 				}
 				if err := p.send(context.Background()); err != nil {
-					log.Warningf("Results: push to %s failed: %v", p.url, err)
+					log.ErrorS(err, "Results: push failed", "url", p.url)
 				}
 			}
 		}
