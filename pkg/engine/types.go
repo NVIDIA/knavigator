@@ -39,6 +39,7 @@ const (
 	TaskUpdateNodes    = "UpdateNodes"
 	TaskSleep          = "Sleep"
 	TaskPause          = "Pause"
+	TaskChurn          = "Churn"
 
 	OpCreate    = "create"
 	OpDelete    = "delete"

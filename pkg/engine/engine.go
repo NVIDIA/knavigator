@@ -47,6 +47,8 @@ type Eng struct {
 	objTypeMap      map[string]*RegisterObjParams
 	objInfoMap      map[string]*ObjInfo
 	cleanup         *CleanupInfo
+	// background holds the stop functions of tasks still running after their Exec returned
+	background []func()
 }
 
 func New(config *rest.Config, cleanupInfo *CleanupInfo, sim ...bool) (*Eng, error) {
@@ -191,6 +193,16 @@ func (eng *Eng) GetTask(cfg *config.Task) (Runnable, error) {
 	case TaskPause:
 		return newPauseTask(cfg), nil
 
+	case TaskChurn:
+		task, err := newChurnTask(eng.dynamicClient, eng, eng.startBackground, cfg)
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := eng.objTypeMap[task.RefTaskID]; !ok {
+			return nil, fmt.Errorf("%s: unreferenced task ID %s", task.ID(), task.RefTaskID)
+		}
+		return task, nil
+
 	default:
 		return nil, fmt.Errorf("unsupported task type %q", cfg.Type)
 	}
@@ -282,9 +294,40 @@ func execRunnable(ctx context.Context, r Runnable) error {
 	return nil
 }
 
+// startBackground runs fn in a goroutine until Reset cancels its context and waits for it.
+func (eng *Eng) startBackground(ctx context.Context, fn func(context.Context)) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn(ctx)
+	}()
+
+	eng.mutex.Lock()
+	defer eng.mutex.Unlock()
+	eng.background = append(eng.background, func() {
+		cancel()
+		<-done
+	})
+}
+
+func (eng *Eng) stopBackground() {
+	eng.mutex.Lock()
+	stops := eng.background
+	eng.background = nil
+	eng.mutex.Unlock()
+
+	for _, stop := range stops {
+		stop()
+	}
+}
+
 // Reset re-initializes engine and deletes the remaining objects
 func (eng *Eng) Reset(ctx context.Context) error {
 	log.Infof("Reset Engine")
+
+	// Background tasks stop even with cleanup disabled, so they do not outlive the workflow.
+	eng.stopBackground()
 
 	if eng.cleanup == nil || !eng.cleanup.Enabled {
 		return nil

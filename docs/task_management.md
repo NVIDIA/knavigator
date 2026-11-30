@@ -5,6 +5,7 @@ Tasks are defined in a YAML format, in workflow files or in HTTP requests to the
 - Create/configure/modify virtual nodes
 - Create/modify/delete custom resource objects
 - Replay a seeded synthetic workload trace, or a recorded one from a CSV file
+- Churn objects in the background while the workflow runs
 - Check the spec and status of custom resource objects
 - Check the spec and status of nodes
 - Check the spec and status of pods
@@ -88,3 +89,21 @@ To replay a recorded trace, set `file` to a CSV file instead of `classes`. The h
 ```
 
 [resources/workflows/k8s/test-trace.yml](../resources/workflows/k8s/test-trace.yml) replays a six-job trace on two virtual nodes. It has no check task, so run it with `-results`, which waits for the jobs to finish.
+
+## Churn
+
+`Churn` adds background load, like the `churn` op of the Kubernetes scheduler_perf suite. It creates objects from a registered template, one every `interval` (default `500ms`), and returns at once so the next tasks run alongside it. In `create` mode it stops creating after `count` objects; `0` means no limit. In `recreate` mode it creates `count` objects, deletes them one per interval, and repeats. The template must be registered with a `nameFormat`.
+
+The task stops when the workflow ends or is interrupted, and it deletes the objects it still has.
+
+```yaml
+- id: churn
+  type: Churn
+  params:
+    refTaskId: churn-pod
+    mode: recreate
+    count: 10
+    interval: 1s
+    params:
+      namespace: default
+```
