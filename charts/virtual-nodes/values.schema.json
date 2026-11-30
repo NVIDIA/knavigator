@@ -1,0 +1,134 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "virtual-nodes values",
+  "type": "object",
+  "properties": {
+    "nodes": {
+      "description": "Node types to create. Each entry renders count KWOK nodes. An empty object, the default before chart 0.4.0, is accepted and renders nothing.",
+      "type": ["array", "object"],
+      "maxProperties": 0,
+      "items": {
+        "$ref": "#/definitions/node"
+      }
+    }
+  },
+  "definitions": {
+    "scalar": {
+      "type": ["string", "number", "integer", "boolean"]
+    },
+    "stringMap": {
+      "description": "Keys to values. Values are rendered as strings and expanded as templates with .rack and .index.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/scalar"
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": ["type", "count"],
+      "properties": {
+        "type": {
+          "description": "Node type: dgxa100.40g, dgxa100.80g and dgxh100.80g have predefined resources; any other name is a custom type.",
+          "type": "string"
+        },
+        "count": {
+          "description": "Number of nodes of this type.",
+          "type": "integer"
+        },
+        "upTo": {
+          "description": "Render only the first upTo nodes. Knavigator sets it to add a large fleet in steps.",
+          "type": "integer"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "labels": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "conditions": {
+          "description": "Node conditions added after the four kubelet conditions.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "message": {"type": "string"},
+              "reason": {"type": "string"},
+              "status": {"type": ["string", "boolean"]},
+              "type": {"type": "string"}
+            }
+          }
+        },
+        "resources": {
+          "description": "Capacity and allocatable of a custom type, merged over 110 pods and no hugepages. Ignored for the predefined types.",
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "integer"]
+          }
+        },
+        "taints": {
+          "description": "Node taints, as in a Node spec.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {"type": "string"},
+              "value": {"type": "string"},
+              "effect": {"type": "string"},
+              "timeAdded": {"type": "string"}
+            }
+          }
+        },
+        "resourceSlices": {
+          "description": "DRA ResourceSlices to publish for each node.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "driver": {
+                "description": "Driver name, a DNS subdomain such as nic.example.com.",
+                "type": "string"
+              },
+              "devices": {
+                "description": "Number of devices in the slice.",
+                "type": "integer"
+              },
+              "attributes": {
+                "description": "Attributes of every device, as in a ResourceSlice device.",
+                "type": "object"
+              }
+            }
+          }
+        },
+        "gpus": {
+          "description": "Sets nvidia.com/gpu and the GPU count and product labels, and publishes the GPUs as a gpu.nvidia.com ResourceSlice.",
+          "type": "object",
+          "properties": {
+            "count": {"type": "integer"},
+            "product": {"type": "string"},
+            "dra": {
+              "description": "false skips the ResourceSlice.",
+              "type": "boolean"
+            }
+          }
+        },
+        "cpus": {
+          "description": "Sets cpu and publishes the CPUs as a dra.cpu ResourceSlice with one device per socket.",
+          "type": "object",
+          "properties": {
+            "sockets": {"type": "integer"},
+            "coresPerSocket": {"type": "integer"},
+            "smt": {"type": "boolean"}
+          }
+        },
+        "racks": {
+          "description": "Spread the nodes evenly over this many racks, numbered from 1 as .rack.",
+          "type": "integer"
+        },
+        "address": {
+          "description": "InternalIP of every node of this type.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -17,7 +17,8 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-nodes: {}
+# Node types to create. values.schema.json lists every field; values-example.yaml has examples.
+nodes: []
 # - type: dgxa100.40g
 #   count: 2
 # - type: dgxa100.80g

@@ -1,0 +1,161 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "node-resource-exporter values",
+  "type": "object",
+  "properties": {
+    "replicaCount": {
+      "description": "Deployment replicas, unless autoscaling is enabled.",
+      "type": "integer"
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "repository": {"type": "string"},
+        "pullPolicy": {"type": "string"},
+        "tag": {
+          "description": "Image tag. Empty uses the chart appVersion. --set turns an all-digit tag into a number, so numbers are accepted.",
+          "type": ["string", "integer", "number"]
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"}
+        }
+      }
+    },
+    "nameOverride": {"type": "string"},
+    "fullnameOverride": {"type": "string"},
+    "cmd": {
+      "description": "node-resource-exporter command-line flags.",
+      "type": "object",
+      "properties": {
+        "port": {
+          "description": "Metrics port (-p).",
+          "type": "integer"
+        },
+        "namespace": {
+          "description": "Namespace whose pods are counted (-n). Empty counts every namespace.",
+          "type": "string"
+        },
+        "resources": {
+          "description": "Comma-separated resource names to export (-r).",
+          "type": "string"
+        },
+        "nodeLabels": {
+          "description": "Comma-separated node labels to add to the metrics (-l).",
+          "type": "string"
+        },
+        "verbosity": {
+          "description": "klog verbosity (-v).",
+          "type": "integer"
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "create": {"type": "boolean"},
+        "automount": {"type": "boolean"},
+        "annotations": {"$ref": "#/definitions/stringMap"},
+        "name": {"type": "string"}
+      }
+    },
+    "podAnnotations": {"$ref": "#/definitions/stringMap"},
+    "podLabels": {"$ref": "#/definitions/stringMap"},
+    "podSecurityContext": {"type": "object"},
+    "securityContext": {"type": "object"},
+    "service": {
+      "type": "object",
+      "properties": {
+        "type": {"type": "string"},
+        "port": {"type": "integer"}
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "className": {"type": "string"},
+        "annotations": {"$ref": "#/definitions/stringMap"},
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "host": {"type": "string"},
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {"type": "string"},
+                    "pathType": {"type": "string"}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "secretName": {"type": "string"},
+              "hosts": {
+                "type": "array",
+                "items": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "resources": {"type": "object"},
+    "livenessProbe": {"type": "object"},
+    "readinessProbe": {"type": "object"},
+    "autoscaling": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "minReplicas": {"type": "integer"},
+        "maxReplicas": {"type": "integer"},
+        "targetCPUUtilizationPercentage": {"type": "integer"},
+        "targetMemoryUtilizationPercentage": {"type": "integer"}
+      }
+    },
+    "volumes": {
+      "type": "array",
+      "items": {"type": "object"}
+    },
+    "volumeMounts": {
+      "type": "array",
+      "items": {"type": "object"}
+    },
+    "nodeSelector": {"$ref": "#/definitions/stringMap"},
+    "tolerations": {
+      "type": "array",
+      "items": {"type": "object"}
+    },
+    "affinity": {"type": "object"},
+    "monitoring": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Create a ServiceMonitor; needs the Prometheus Operator CRDs.",
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    }
+  }
+}
