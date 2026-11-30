@@ -85,6 +85,8 @@ type Summary struct {
 	JobWaitSec      Stats   `json:"job_wait_sec"`
 	// GangAssemblySec is the time from a gang's first bind until all its pods are bound.
 	GangAssemblySec Stats `json:"gang_assembly_sec"`
+	// SchedulingThroughput is pods placed per second, sampled like scheduler_perf's metric.
+	SchedulingThroughput Throughput `json:"scheduling_throughput"`
 	// JobsByGangSize counts jobs by pods per job: submitted, waiting, running and complete.
 	JobsByGangSize []GangSize `json:"jobs_by_gang_size"`
 	// WaitByClass breaks job wait down by the class jobs were submitted with; empty without classes.
@@ -241,6 +243,7 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	s.PodWaitSec = stats(podWaits)
 	s.JobWaitSec = stats(jobWaits)
 	s.GangAssemblySec = stats(gangAssemblySec(pods, jobs))
+	s.SchedulingThroughput = schedulingThroughput(pods)
 	s.JobsByGangSize = byGangSize(pods, jobs, scheduled)
 	s.WaitByClass = byClass(jobs, waitOf, opt.Speedup)
 	s.TraceDigest = traceDigests(jobs)
@@ -271,6 +274,7 @@ func (s *Summary) ScaleTime(speedup float64) {
 		st.Max *= speedup
 	}
 	s.UnfinishedGPUHours *= speedup
+	// SchedulingThroughput measures the scheduler, which runs in real time, so it is not scaled.
 	for i := range s.WaitByFootprint {
 		w := &s.WaitByFootprint[i].WaitSec
 		w.Mean *= speedup
