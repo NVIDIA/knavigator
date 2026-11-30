@@ -27,6 +27,7 @@ import (
 	"github.com/NVIDIA/knavigator/pkg/config"
 )
 
+// SleepTask holds the workflow for the given timeout, divided by the -speedup factor.
 type SleepTask struct {
 	BaseTask
 

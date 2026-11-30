@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+// Package metrics exports Kubernetes node resource requests, limits and occupancy as Prometheus
+// gauges.
 package metrics
 
 import (
@@ -28,6 +30,8 @@ var (
 	nodeResourceOccupancy *prometheus.GaugeVec
 )
 
+// New registers the request, limit and occupancy gauges with the default Prometheus registry.
+// Each gauge is labeled by node and resource, plus one label per name in nodeLabels.
 func New(nodeLabels []string) {
 	labels := append([]string{"node", "resource"}, nodeLabels...)
 

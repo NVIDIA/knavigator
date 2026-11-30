@@ -37,6 +37,8 @@ import (
 
 var reDelim *regexp.Regexp
 
+// RegisterObjTask registers an object template and its naming rules, so that later tasks can
+// submit, update, check and delete objects of that kind by referring to this task's ID.
 type RegisterObjTask struct {
 	BaseTask
 	RegisterObjParams
@@ -154,7 +156,7 @@ func (task *RegisterObjTask) validate(params map[string]interface{}) error {
 }
 
 // Exec implements Runnable interface
-func (task *RegisterObjTask) Exec(ctx context.Context) error {
+func (task *RegisterObjTask) Exec(_ context.Context) error {
 	groupResources, err := restmapper.GetAPIGroupResources(task.client)
 	if err != nil {
 		return fmt.Errorf("%s: failed to retrieve API resources: %w", task.ID(), err)

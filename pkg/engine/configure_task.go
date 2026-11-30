@@ -42,6 +42,8 @@ import (
 	"github.com/NVIDIA/knavigator/pkg/config"
 )
 
+// ConfigureTask prepares the cluster for a workflow: virtual nodes, namespaces, config maps,
+// priority classes and deployment restarts.
 type ConfigureTask struct {
 	BaseTask
 	configureTaskParams

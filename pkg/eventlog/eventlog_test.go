@@ -104,7 +104,7 @@ func TestValidate(t *testing.T) {
 	}{
 		{
 			name:   "valid",
-			modify: func(e *Event) {},
+			modify: func(_ *Event) {},
 		},
 		{
 			name:   "api_time with second precision",

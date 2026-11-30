@@ -27,6 +27,7 @@ import (
 	"github.com/NVIDIA/knavigator/pkg/config"
 )
 
+// PauseTask holds the workflow until the user presses Return.
 type PauseTask struct {
 	BaseTask
 }

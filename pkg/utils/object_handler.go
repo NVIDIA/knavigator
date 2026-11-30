@@ -17,6 +17,9 @@
 
 package utils
 
+// IsSubset reports whether obj holds every key in subset with an equal value, comparing nested
+// maps the same way. A nil value in subset requires the key to be absent from obj, a list only
+// requires a list, and integers compare equal across int, int32 and int64.
 func IsSubset(obj, subset map[string]interface{}) bool {
 	for key, val := range subset {
 		objVal, ok := obj[key]

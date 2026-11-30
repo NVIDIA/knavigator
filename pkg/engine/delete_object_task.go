@@ -29,6 +29,7 @@ import (
 	"github.com/NVIDIA/knavigator/pkg/config"
 )
 
+// DeleteObjTask deletes the objects that the task named by refTaskId submitted.
 type DeleteObjTask struct {
 	BaseTask
 	deleteObjTaskParams

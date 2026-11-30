@@ -33,6 +33,9 @@ type resourceList struct {
 	limits   corev1.ResourceList
 }
 
+// ReportResourceUsage sets the gauges for every node and each listed resource from the pods in
+// namespace, or in all namespaces when it is empty. On an API error it logs and returns, leaving
+// the gauges as they were.
 func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, namespace string, resources, nodeLabels []string) {
 	start := time.Now()
 	nodeResources, err := getNodeResourceMap(ctx, client, namespace)

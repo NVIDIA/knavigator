@@ -29,6 +29,8 @@ import (
 	cfg "github.com/NVIDIA/knavigator/pkg/config"
 )
 
+// GetK8sConfig returns the in-cluster config when running in a pod, and otherwise the config from
+// the kubeconfig file and context in cfg. Both get the QPS and burst limits from cfg.
 func GetK8sConfig(cfg *cfg.KubeConfig) (*rest.Config, error) {
 	// checking in-cluster kubeconfig
 	restConfig, err := rest.InClusterConfig()

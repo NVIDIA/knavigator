@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+// Command klient posts workflow files to a knavigator server, which runs them.
 package main
 
 import (

@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+// Command knavigator runs workflows against a Kubernetes cluster, from files or as an HTTP
+// server, and records or aggregates the results of benchmark runs.
 package main
 
 import (

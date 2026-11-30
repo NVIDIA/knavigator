@@ -34,7 +34,7 @@ func TestNewCheckObjTask(t *testing.T) {
 		name       string
 		params     map[string]interface{}
 		simClients bool
-		refTaskId  string
+		refTaskID  string
 		err        string
 		task       *CheckObjTask
 	}{
@@ -69,7 +69,7 @@ func TestNewCheckObjTask(t *testing.T) {
 				"timeout":   "5s",
 			},
 			simClients: true,
-			refTaskId:  "1",
+			refTaskID:  "1",
 			task: &CheckObjTask{
 				ObjStateTask: ObjStateTask{
 					BaseTask: BaseTask{
@@ -91,8 +91,8 @@ func TestNewCheckObjTask(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			eng, err := New(nil, nil, tc.simClients)
 			require.NoError(t, err)
-			if len(tc.refTaskId) != 0 {
-				eng.objInfoMap[tc.refTaskId] = nil
+			if len(tc.refTaskID) != 0 {
+				eng.objInfoMap[tc.refTaskID] = nil
 			}
 
 			task, err := eng.GetTask(&config.Task{
