@@ -24,6 +24,7 @@ The `Makefile` targets:
 | `make test` | Runs the unit tests and writes coverage to `coverage.out`. |
 | `make coverage` | Runs `make test`, then prints coverage per function. |
 | `make lint` | Runs golangci-lint with `.golangci.yml` on the whole tree, as CI does. |
+| `make verify-boilerplate` | Runs `hack/verify-boilerplate_test.sh`, then `hack/verify-boilerplate.sh`, which fails if a file lacks the SPDX license header. Untracked files count unless git ignores them; the exclusions are listed in the script. CI runs this target. |
 | `make vet` | Runs `go vet ./...`. |
 | `make fmt` | Runs `go fmt ./...`. CI fails when this would change a file. |
 | `make mod` | Runs `go mod tidy`. |
