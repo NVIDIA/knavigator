@@ -76,13 +76,15 @@ func TestAggregate(t *testing.T) {
 	_, err = Aggregate(dirs)
 	require.NoError(t, err)
 	log.Flush()
-	require.Contains(t, buf.String(), "the runs replayed 2 different traces (08c1e5b7aa20, 3f2a9c41d07e)")
+	require.Contains(t, buf.String(), `"Aggregate: runs on one side replayed different traces, so the spread includes the difference between them" `+
+		`side="runs" traces=2 digests=["08c1e5b7aa20","3f2a9c41d07e"]`)
 
 	require.NoError(t, os.WriteFile(filepath.Join(dirs[1], "results.json"), []byte(`{"pods": 4}`), 0o600))
 	_, err = Aggregate(dirs)
 	require.NoError(t, err)
 	log.Flush()
-	require.Contains(t, buf.String(), "no trace_digest in 1 of 2 runs")
+	require.Contains(t, buf.String(), `"Aggregate: some runs have no trace_digest, so the spread may include the difference between traces" `+
+		`side="runs" untraced=1 runs=2`)
 
 	_, err = Aggregate([]string{t.TempDir()})
 	require.Error(t, err, "a directory without results.json")
@@ -98,10 +100,10 @@ func TestWarnMixedTraces(t *testing.T) {
 	}{
 		{name: "one trace", traces: []string{"a"}, wantNot: []string{"different traces", "no trace_digest"}},
 		{name: "same two traces in every run", traces: []string{"a,b"}, wantNot: []string{"different traces"}},
-		{name: "two traces", traces: []string{"a", "b"}, want: []string{"replayed 2 different traces (a, b)"}},
-		{name: "a run with several traces", traces: []string{"a,b", "a"}, want: []string{"replayed 2 different traces (a, b)"}},
-		{name: "runs with several traces each", traces: []string{"a,b", "b,c"}, want: []string{"replayed 3 different traces (a, b, c)"}},
-		{name: "some runs without a digest", traces: []string{"a"}, untraced: 1, want: []string{"no trace_digest in 1 of 2 runs"}, wantNot: []string{"different traces"}},
+		{name: "two traces", traces: []string{"a", "b"}, want: []string{`side="runs" traces=2 digests=["a","b"]`}},
+		{name: "a run with several traces", traces: []string{"a,b", "a"}, want: []string{`side="runs" traces=2 digests=["a","b"]`}},
+		{name: "runs with several traces each", traces: []string{"a,b", "b,c"}, want: []string{`side="runs" traces=3 digests=["a","b","c"]`}},
+		{name: "some runs without a digest", traces: []string{"a"}, untraced: 1, want: []string{`side="runs" untraced=1 runs=2`}, wantNot: []string{"different traces"}},
 		{name: "no run has a digest", untraced: 2, wantNot: []string{"different traces", "no trace_digest"}},
 	}
 	for _, tt := range tests {
@@ -212,13 +214,13 @@ func TestCompare(t *testing.T) {
 	got, err = Compare(writeRuns(t, a...), writeRuns(t, append(b, `{"makespan_sec": 200}`)...))
 	require.NoError(t, err, "a baseline run without a digest warns but does not refuse")
 	log.Flush()
-	require.Contains(t, buf.String(), "no trace_digest in 1 of 6 baseline runs")
+	require.Contains(t, buf.String(), `side="baseline runs" untraced=1 runs=6`)
 	require.Equal(t, 6, got["makespan_sec"].VsBaseline.N)
 
 	_, err = Compare(writeRuns(t, append(a, `{"makespan_sec": 200}`)...), writeRuns(t, b...))
 	require.NoError(t, err)
 	log.Flush()
-	require.Contains(t, buf.String(), "no trace_digest in 1 of 6 runs")
+	require.Contains(t, buf.String(), `side="runs" untraced=1 runs=6`)
 
 	buf = captureLog(t)
 	_, err = Compare(writeRuns(t, `{"makespan_sec": 130}`), writeRuns(t, b...))
