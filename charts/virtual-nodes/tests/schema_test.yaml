@@ -1,0 +1,268 @@
+suite: values schema
+templates:
+  - templates/nodes.yaml
+tests:
+  # Values in use today: the chart defaults, the docs/deployment.md examples, the payload
+  # knavigator's Configure task sends with --set-json, and the flags helm.yml sets on every chart.
+
+  - it: accepts an empty object for nodes, the default before 0.4.0
+    set:
+      nodes: {}
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: accepts the keys helm.yml sets on every chart for kubeconform
+    values:
+      - ../values-example.yaml
+    set:
+      ingress:
+        enabled: true
+      autoscaling:
+        enabled: true
+    asserts:
+      - hasDocuments:
+          count: 6
+
+  - it: accepts the docs/deployment.md predefined-type example
+    set:
+      nodes:
+        - type: dgxa100.80g
+          count: 2
+          annotations: {}
+          labels:
+            nvidia.com/gpu.count: "8"
+            nvidia.com/gpu.product: NVIDIA-A100-SXM4-80GB
+          conditions:
+            - message: kernel has no deadlock
+              reason: KernelHasNoDeadlock
+              status: "False"
+              type: KernelDeadlock
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: accepts the docs/deployment.md custom-type example
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 2
+          resources:
+            hugepages-1Gi: 0
+            hugepages-2Mi: 0
+            pods: 110
+            cpu: 48
+            memory: 196692052Ki
+            ephemeral-storage: 2537570228Ki
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: accepts the docs/deployment.md racks and gpus example
+    set:
+      nodes:
+        - type: h100
+          count: 64
+          racks: 8
+          gpus:
+            count: 8
+            product: NVIDIA-H100-80GB-HBM3
+          resources:
+            cpu: 96
+            memory: 1024Gi
+          labels:
+            example.com/rack: "rack-{{ .rack }}"
+        - type: a100
+          count: 16
+          racks: 2
+          gpus:
+            count: 8
+            product: NVIDIA-A100-SXM4-80GB
+          resources:
+            cpu: 256
+            memory: 2Ti
+    asserts:
+      - hasDocuments:
+          count: 160
+
+  - it: accepts the docs/deployment.md taints, resourceSlices and address snippets
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          taints:
+            - key: dedicated
+              value: gpu
+              effect: NoExecute
+          resourceSlices:
+            - driver: nic.example.com
+              devices: 4
+          address: 10.0.0.1
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  # Every virtualNode field, as pkg/engine/configure_task.go marshals it.
+  - it: accepts the payload knavigator sends with every node field set
+    set:
+      nodes:
+        - type: h100
+          count: 4
+          annotations:
+            example.com/rack: "rack-{{ .rack }}"
+          labels:
+            net-optimal: "true"
+            nvidia.com/gpu.count: "8"
+          conditions:
+            - message: kernel has no deadlock
+              reason: KernelHasNoDeadlock
+              status: "False"
+              type: KernelDeadlock
+          resources:
+            cpu: 96
+            hugepages-2Mi: 0
+            memory: 1024Gi
+          taints:
+            - key: dedicated
+              value: gpu
+              effect: NoExecute
+            - key: only-key
+              effect: NoSchedule
+          resourceSlices:
+            - driver: nic.example.com
+              devices: 4
+              attributes:
+                speed:
+                  int: 400
+                type:
+                  string: nic
+          racks: 2
+          gpus:
+            count: 8
+            product: NVIDIA-H100-80GB-HBM3
+            dra: false
+          cpus:
+            sockets: 2
+            coresPerSocket: 48
+            smt: true
+          address: 10.0.0.1
+          upTo: 2
+    asserts:
+      - hasDocuments:
+          count: 6
+
+  - it: rejects a count that is not an integer
+    set:
+      nodes:
+        - type: cpu.x86
+          count: two
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            virtual-nodes:
+            - at '/nodes/0/count': got string, want integer
+
+  - it: rejects nodes that are neither a list nor an object
+    set:
+      nodes: dgxa100.80g
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            virtual-nodes:
+            - at '/nodes': got string, want array or object
+
+  - it: rejects nodes given as a non-empty object
+    set:
+      nodes:
+        gpu:
+          type: dgxa100.80g
+          count: 1
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            virtual-nodes:
+            - at '/nodes': maxProperties: got 1, want 0
+
+  - it: rejects a node without a type
+    set:
+      nodes:
+        - count: 1
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            virtual-nodes:
+            - at '/nodes/0': missing property 'type'
+
+  - it: rejects a node without a count
+    set:
+      nodes:
+        - type: cpu.x86
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            virtual-nodes:
+            - at '/nodes/0': missing property 'count'
+
+  - it: rejects labels given as a list
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 1
+          labels:
+            - nvidia.com/gpu.count=8
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            virtual-nodes:
+            - at '/nodes/0/labels': got array, want object
+
+  - it: rejects a gpus.dra that is not a boolean
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 1
+          gpus:
+            count: 8
+            dra: "no"
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            virtual-nodes:
+            - at '/nodes/0/gpus/dra': got string, want boolean
+
+  - it: rejects a resource quantity given as an object
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 1
+          resources:
+            cpu:
+              cores: 48
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            virtual-nodes:
+            - at '/nodes/0/resources/cpu': got object, want number or integer or string
+
+  - it: rejects taints given as an object
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 1
+          taints:
+            key: dedicated
+            effect: NoSchedule
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            virtual-nodes:
+            - at '/nodes/0/taints': got object, want array
