@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+apiVersion: batch.volcano.sh/v1alpha1
+kind: Job
+metadata:
+  name: "{{._NAME_}}"
+  namespace: default
+spec:
+  minAvailable: 1
+  schedulerName: volcano
+  priorityClassName: {{.priorityClass}}
+  queue: default
+  tasks:
+  - replicas: 1
+    name: test
+    template:
+      metadata:
+        name: test
+        annotations:
+          pod-complete.stage.kwok.x-k8s.io/delay: {{.ttl}}
+          pod-complete.stage.kwok.x-k8s.io/jitter-delay: {{.ttl}}
+      spec:
+        priorityClassName: {{.priorityClass}}
+        containers:
+        - name: job
+          image: ubuntu
+          imagePullPolicy: IfNotPresent
+          resources:
+            limits:
+              cpu: 100m
+              memory: 250M
+              nvidia.com/gpu: "{{.gpus}}"
+            requests:
+              cpu: 100m
+              memory: 250M
+              nvidia.com/gpu: "{{.gpus}}"
+        restartPolicy: Never
