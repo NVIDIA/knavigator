@@ -313,7 +313,7 @@ func TestManifestLeavesOutAnUnreadKubernetesVersion(t *testing.T) {
 	readJSON(t, filepath.Join(dir, "manifest.json"), &m)
 	require.Equal(t, map[string]string{}, m.Tools)
 	log.Flush()
-	require.Contains(t, buf.String(), "cannot read the Kubernetes version for manifest.json: version unavailable")
+	require.Contains(t, buf.String(), `"Results: cannot read the Kubernetes version for manifest.json" err="version unavailable"`)
 }
 
 // A Finish that stops before writing, on a canceled context or a failed node list, writes no
