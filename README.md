@@ -46,6 +46,7 @@ Regardless of the configuration mode, Knavigator executes tasks sequentially. Ea
 - [Task management](docs/task_management.md)
 - [Metrics and Dashboards](docs/metrics.md)
 - [Scheduler conformance](docs/conformance.md)
+- [Knavigator and the Kubernetes scheduler tests](docs/kubernetes_scheduler_tests.md)
 - [Benchmarking](resources/benchmarks/README.md)
 - [Changelog](CHANGELOG.md)
 
@@ -61,7 +62,7 @@ This builds `knavigator`, `klient` and `node-resource-exporter` into `bin/`. `ma
 
 Two Helm charts under [`charts/`](charts) install the parts that run in the cluster: `virtual-nodes` creates KWOK virtual nodes, and `node-resource-exporter` deploys the exporter that publishes each node's resource requests, limits and occupancy as Prometheus metrics.
 
-[Deployment](docs/deployment.md) covers Prometheus, KWOK, the virtual nodes, and running Knavigator outside or inside the cluster. [Getting started](docs/getting_started.md) links the workflows tested with each scheduler.
+[Deployment](docs/deployment.md) covers Prometheus, KWOK, the virtual nodes, and running Knavigator outside or inside the cluster. [Getting started](docs/getting_started.md) links the workflows tested with each scheduler. [Knavigator and the Kubernetes scheduler tests](docs/kubernetes_scheduler_tests.md) explains when to use Knavigator and when to use the upstream scheduler tests.
 
 ## Support
 
