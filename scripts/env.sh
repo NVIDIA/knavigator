@@ -80,9 +80,9 @@ function deploy_kwok() {
 
   # Deploy and adjust the stages
   kubectl apply -f https://github.com/${KWOK_REPO}/releases/download/${KWOK_RELEASE}/stage-fast.yaml
-  kubectl apply -f https://github.com/${KWOK_REPO}/raw/main/kustomize/stage/pod/chaos/pod-init-container-running-failed.yaml
-  kubectl apply -f https://github.com/${KWOK_REPO}/raw/main/kustomize/stage/pod/chaos/pod-container-running-failed.yaml
-  #kubectl apply -f https://github.com/${KWOK_REPO}/raw/main/kustomize/stage/pod/general/pod-complete.yaml
+  kubectl apply -f https://github.com/${KWOK_REPO}/raw/${KWOK_RELEASE}/kustomize/stage/pod/chaos/pod-init-container-running-failed.yaml
+  kubectl apply -f https://github.com/${KWOK_REPO}/raw/${KWOK_RELEASE}/kustomize/stage/pod/chaos/pod-container-running-failed.yaml
+  #kubectl apply -f https://github.com/${KWOK_REPO}/raw/${KWOK_RELEASE}/kustomize/stage/pod/general/pod-complete.yaml
 
   # kind's DaemonSets tolerate every taint. On virtual nodes, the pod-complete stage would finish
   # their pods and the DaemonSet controller would recreate them for the whole run.
