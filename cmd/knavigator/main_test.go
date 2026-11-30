@@ -91,10 +91,10 @@ func TestValidateBaseline(t *testing.T) {
 func TestAggregateBaseline(t *testing.T) {
 	root := t.TempDir()
 	for name, makespan := range map[string]string{"a-1": "100", "a-2": "102", "b-1": "120", "b-2": "124"} {
-		require.NoError(t, os.Mkdir(filepath.Join(root, name), 0o755))
-		require.NoError(t, os.WriteFile(filepath.Join(root, name, "results.json"), []byte(`{"makespan_sec": `+makespan+`}`), 0o644))
+		require.NoError(t, os.Mkdir(filepath.Join(root, name), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(root, name, "results.json"), []byte(`{"makespan_sec": `+makespan+`}`), 0o600))
 	}
-	require.NoError(t, os.WriteFile(filepath.Join(root, "a-run.log"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a-run.log"), nil, 0o600))
 	a, b := filepath.Join(root, "a-*"), filepath.Join(root, "b-*")
 
 	var out bytes.Buffer
@@ -172,7 +172,7 @@ func TestValidateImageNamespaces(t *testing.T) {
 func TestWorkflowsOf(t *testing.T) {
 	dir := t.TempDir()
 	tpl := filepath.Join(dir, "job.yaml")
-	write := func(path, text string) { require.NoError(t, os.WriteFile(path, []byte(text), 0o644)) }
+	write := func(path, text string) { require.NoError(t, os.WriteFile(path, []byte(text), 0o600)) }
 	write(tpl, "kind: Job\n")
 	a, b := filepath.Join(dir, "a.yaml"), filepath.Join(dir, "b.yaml")
 	write(a, "name: a\ntasks:\n  - id: job\n    type: RegisterObj\n    params:\n      template: "+tpl+

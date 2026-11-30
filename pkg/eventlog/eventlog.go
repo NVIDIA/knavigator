@@ -187,7 +187,7 @@ func Read(r io.Reader) ([]Event, error) {
 
 // ReadFile reads and validates the event log at path.
 func ReadFile(path string) ([]Event, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- the caller chooses which event log to read
 	if err != nil {
 		return nil, err
 	}

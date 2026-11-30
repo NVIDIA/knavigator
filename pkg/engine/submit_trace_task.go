@@ -192,7 +192,7 @@ func (task *SubmitTraceTask) validate(params map[string]interface{}) error {
 func generateTrace(classes []traceClass, seed uint64) []traceJob {
 	var jobs []traceJob
 	for i, c := range classes {
-		rng := rand.New(rand.NewPCG(seed, uint64(i)))
+		rng := rand.New(rand.NewPCG(seed, uint64(i))) // #nosec G404 -- seeded so a synthetic trace is reproducible; not a security use
 		now := c.Start
 		for k := range c.Jobs {
 			if c.Regular {
@@ -245,7 +245,7 @@ var traceColumns = []string{"job_id", "account", "submit_time", "duration", "gpu
 // readTrace reads jobs from a CSV trace, orders them by submit time with file order for ties, and
 // shifts the times so the first job arrives at 0.
 func readTrace(path string) ([]traceJob, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- the trace file that the user's own workflow names
 	if err != nil {
 		return nil, fmt.Errorf("failed to open trace: %w", err)
 	}

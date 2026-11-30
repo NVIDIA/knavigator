@@ -555,6 +555,8 @@ func nodes2json(nodes []virtualNode) (string, error) {
 }
 
 func runCommand(ctx context.Context, exe string, args []string) error {
+	// #nosec G204 G702 -- both callers pass the literal "helm". The workflow sets only the
+	// --set-json value and the chart comes from the environment; argv, no shell.
 	command := exec.CommandContext(ctx, exe, args...)
 
 	var stdout, stderr bytes.Buffer

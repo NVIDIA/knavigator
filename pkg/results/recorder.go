@@ -478,7 +478,7 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- results are read by other users and tools, e.g. a host user reading what a container wrote as root
 		return err
 	}
 	// A stale manifest.json is removed first and the new one written last, so a directory that has one
@@ -508,7 +508,7 @@ func writeJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return os.WriteFile(path, append(data, '\n'), 0o644) // #nosec G306 -- same readers as the results directory; events.csv and timeline.csv are 0666 less umask
 }
 
 // progress counts placements and completions; a run that stops changing it is not advancing.
@@ -580,7 +580,7 @@ func (r *Recorder) heldGPUs(nodes map[string]float64) (held map[string]float64, 
 }
 
 func writeTimeline(path string, pods []Pod) error {
-	f, err := os.Create(path)
+	f, err := os.Create(path) // #nosec G304 -- timeline.csv in the -results directory the user chose
 	if err != nil {
 		return err
 	}

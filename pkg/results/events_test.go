@@ -90,7 +90,7 @@ func TestWriteEventsSorted(t *testing.T) {
 		{Time: t0, Reason: "FailedScheduling", Message: "first"},
 	}))
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- a file this test wrote under t.TempDir()
 	require.NoError(t, err)
 	require.Equal(t, "time,namespace,kind,name,type,reason,count,message\n"+
 		"2026-01-01T00:00:00Z,,,,,FailedScheduling,0,first\n"+

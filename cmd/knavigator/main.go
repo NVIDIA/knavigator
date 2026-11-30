@@ -272,7 +272,7 @@ func workflowsOf(workflows []*config.Workflow) []results.Workflow {
 			if t.Type != engine.TaskRegisterObj || !ok {
 				continue
 			}
-			if data, err := os.ReadFile(path); err == nil {
+			if data, err := os.ReadFile(path); err == nil { // #nosec G304 -- a RegisterObj template that the user's own workflow names
 				templates[path] = config.Digest(data)
 			}
 		}

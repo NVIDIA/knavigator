@@ -211,7 +211,7 @@ func TestSubmitTraceReportsSubmitError(t *testing.T) {
 
 func writeTrace(t *testing.T, content string) string {
 	path := filepath.Join(t.TempDir(), "trace.csv")
-	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 	return path
 }
 

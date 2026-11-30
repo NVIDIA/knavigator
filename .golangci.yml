@@ -22,7 +22,7 @@ linters:
   default: none
   enable:
     - errorlint
-#    - gosec
+    - gosec
     - govet
     - ineffassign
     - misspell
@@ -39,6 +39,7 @@ linters:
       - path: ^pkg/(engine/(engine|submit_object_task|types|check_pod_task|check_pod_task_test)|results/(summary|summary_test))\.go$
         linters:
           - errorlint
+          - gosec
           - revive
 
 issues:
