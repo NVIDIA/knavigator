@@ -63,18 +63,20 @@ Each scheduler uses its native gang mechanism through its existing config workfl
 
 ## Mixed Trace Benchmark Test
 
-The mixed trace benchmarks replay a day of inference and training on 64 virtual GPU nodes with a [`SubmitTrace`](../../docs/task_management.md#submittrace) task. The classes compete for the same GPUs, so a run shows how a scheduler trades inference latency against gang progress. With `-results`, `wait_by_class` reports each class's wait separately.
+The mixed trace benchmarks replay inference and training on virtual GPU nodes (a day on 64 nodes for `mixed` and `burst`) with a [`SubmitTrace`](../../docs/task_management.md#submittrace) task. The classes compete for the same GPUs, so a run shows how a scheduler trades inference latency against gang progress. With `-results`, `wait_by_class` reports each class's wait separately.
 
 - [`mixed`](mixed/workflows/run-mixed.yaml) is a steady trickle. Inference is 600 short, high-priority, single-GPU jobs. Training is 200 long, low-priority jobs on 2 to 8 GPUs, about a quarter of them gangs of up to 48 nodes, all arriving at random.
 - [`burst`](mixed/workflows/run-burst.yaml) adds bursts on top of a steady trickle. Inference and part of the training arrive evenly over the day, 40 training jobs land at once at hours 0 and 12, and gangs of 48 and all 64 nodes arrive at fixed hours. Gang sizes do not divide the fleet evenly, and a 64-node gang can only start once every node is free.
+- [`mix-probes`](mixed/workflows/run-mix-probes.yaml) runs the Scheduling Capabilities Suite's gang and priority probes inside a short mix on 16 nodes, so `events.jsonl` shows how they fare under load and not only on an empty cluster. One whole-node job per node arrives 20 seconds before the gangs, so the gangs and the low-priority jobs queue behind them. Each probe job's pods carry the `probe` and `job` labels that `events.jsonl` records. On Volcano, `events.jsonl` has only the pods, which Volcano creates when it admits a job, so the log shows a probe job's placement but not its queue wait or its submission; use Kueue for these probes until `events.jsonl` records Volcano Jobs.
 
-The run scripts replay a trace at 60 times speed and pass extra flags through to Knavigator. `TRACE=burst` selects the burst trace. Volcano and Kueue are supported. `-var nodes` sets the number of nodes, and on Kueue `-var gpuQuota` the GPU quota, which should be 8 times `nodes`; `mixed` needs at least 48 nodes and `burst` 64. `run-kueue.sh` deletes the `team` ClusterQueue before each run, so the new quota applies; a direct `knavigator` run keeps an existing queue's quota, so delete it first. The 64-CPU quota caps Kueue at 640 pods, so this suits fleets of up to 80 nodes.
+The run scripts replay a trace at 60 times speed and pass extra flags through to Knavigator. `TRACE=burst` selects the burst trace, and `TRACE=mix-probes` the probes trace. Volcano and Kueue are supported. Run `mix-probes` at `-speedup 1`, since the Scheduling Capabilities Suite's grace periods are real seconds, and with `-var nodes=16`: it has no default, and its mix is sized for 16 nodes. A run takes about half an hour. `-var nodes` sets the number of nodes, and on Kueue `-var gpuQuota` the GPU quota, which should be 8 times `nodes`; `mixed` needs at least 48 nodes and `burst` 64. `run-kueue.sh` deletes the `team` ClusterQueue before each run, so the new quota applies; a direct `knavigator` run keeps an existing queue's quota, so delete it first. The 64-CPU quota caps Kueue at 640 pods, so this suits fleets of up to 80 nodes.
 
 #### Example
 
 ```bash
 ./scripts/benchmarks/mixed/run-volcano.sh -results ./results-volcano
 TRACE=burst ./scripts/benchmarks/mixed/run-volcano.sh -results ./results-volcano-burst
+TRACE=mix-probes ./scripts/benchmarks/mixed/run-kueue.sh -speedup 1 -var nodes=16 -var gpuQuota=128 -results ./results-kueue-probes
 ```
 
 ## Scale Trace Benchmark Test

@@ -1,0 +1,120 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: run-mix-probes
+description: run the gang and priority probes inside a short mixed trace on ${nodes} nodes
+tasks:
+- id: trace
+  type: SubmitTrace
+  params:
+    refTaskId: register
+    # Close to the median of seeds 0 to 199 by load: the mix asks for about 116 of the 128 GPUs of
+    # -var nodes=16 (and -var gpuQuota=128 on Kueue) over 15 minutes.
+    seed: 4
+    # Jobs of these classes carry the probe and job labels that events.jsonl records.
+    params:
+      probes:
+        gang-a: gang
+        gang-b: gang
+        low-1: priority
+        low-2: priority
+        low-3: priority
+        low-4: priority
+        high: priority
+    classes:
+    # The mix: about 15 minutes of arrivals with runtimes capped at 10 minutes, so a run at
+    # -speedup 1 ends in about half an hour. The Scheduling Capabilities Suite's grace periods are
+    # real seconds, so the probes need -speedup 1.
+    - name: inference
+      jobs: 150
+      arrivalInterval: 6
+      runtime: {mu: 5.0, sigma: 0.9, max: 600}
+      gpus: [1]
+      priorities: [100, 100, 500]
+    - name: training
+      jobs: 20
+      arrivalInterval: 45
+      runtime: {mu: 5.7, sigma: 0.6, max: 600}
+      gpus: [2, 4, 8]
+      gangFraction: 0.225
+      gangSizes: [2, 4, 8]
+      gangGpus: 8
+      priorities: [50]
+    # One whole-node job per node arrives at 280 s, 20 seconds before the gangs, so the gangs and
+    # the low-priority jobs queue behind them, as the empty-cluster probes queue behind fillers.
+    - name: fill
+      jobs: ${nodes}
+      start: 280
+      runtime: {mu: 6.0, sigma: 0, max: 240}
+      gpus: [8]
+      priorities: [50]
+    # The probes are one job per class at a fixed time, so each job's class is its name. A runtime
+    # max below exp(mu) with sigma 0 makes every runtime exactly max.
+    # Gang: two 3-node gangs at 5 minutes.
+    - name: gang-a
+      jobs: 1
+      start: 300
+      regular: true
+      runtime: {mu: 3.5, sigma: 0, max: 20}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: [3]
+      priorities: [50]
+    - name: gang-b
+      jobs: 1
+      start: 300
+      regular: true
+      runtime: {mu: 3.5, sigma: 0, max: 20}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: [3]
+      priorities: [50]
+    # Priority: four whole-node jobs at training priority, then a whole-node job at inference's
+    # top priority 2 seconds later.
+    - name: low-1
+      jobs: 1
+      start: 420
+      regular: true
+      runtime: {mu: 3.5, sigma: 0, max: 30}
+      gpus: [8]
+      priorities: [50]
+    - name: low-2
+      jobs: 1
+      start: 420
+      regular: true
+      runtime: {mu: 3.5, sigma: 0, max: 30}
+      gpus: [8]
+      priorities: [50]
+    - name: low-3
+      jobs: 1
+      start: 420
+      regular: true
+      runtime: {mu: 3.5, sigma: 0, max: 30}
+      gpus: [8]
+      priorities: [50]
+    - name: low-4
+      jobs: 1
+      start: 420
+      regular: true
+      runtime: {mu: 3.5, sigma: 0, max: 30}
+      gpus: [8]
+      priorities: [50]
+    - name: high
+      jobs: 1
+      start: 422
+      regular: true
+      runtime: {mu: 3.5, sigma: 0, max: 30}
+      gpus: [8]
+      priorities: [500]
