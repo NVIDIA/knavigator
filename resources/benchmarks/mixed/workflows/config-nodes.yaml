@@ -14,14 +14,14 @@
 # limitations under the License.
 
 name: config-nodes
-description: 64 GPU nodes and the trace's priority classes
+description: ${nodes:-64} GPU nodes and the trace's priority classes
 tasks:
 - id: configure
   type: Configure
   params:
     nodes:
     - type: dgxa100.80g
-      count: 64
+      count: ${nodes:-64}
       labels:
         nvidia.com/gpu.count: "8"
     priorityClasses:

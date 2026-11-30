@@ -319,3 +319,36 @@ func TestWorkflowDigest(t *testing.T) {
 	require.NotContains(t, string(out), "path")
 	require.NotContains(t, string(out), "digest")
 }
+
+func TestMixedBenchmarkVars(t *testing.T) {
+	paths := "../../resources/benchmarks/mixed/workflows/{config-nodes.yaml,config-kueue.yaml}"
+	sizes := func(workflows []*Workflow) (nodes, quota interface{}) {
+		for _, w := range workflows {
+			for _, task := range w.Tasks {
+				switch task.ID {
+				case "configure":
+					if list, ok := task.Params["nodes"].([]interface{}); ok {
+						nodes = list[0].(map[string]interface{})["count"]
+					}
+				case "create-cluster-queue":
+					quota = task.Params["params"].(map[string]interface{})["gpu"]
+				}
+			}
+		}
+		return nodes, quota
+	}
+
+	workflows, err := NewFromPaths(paths, nil)
+	require.NoError(t, err)
+	nodes, quota := sizes(workflows)
+	require.Equal(t, 64, nodes)
+	require.Equal(t, 512, quota)
+	require.Equal(t, "64 GPU nodes and the trace's priority classes", workflows[0].Description)
+
+	workflows, err = NewFromPaths(paths, Vars{"nodes": "16", "gpuQuota": "128"})
+	require.NoError(t, err)
+	nodes, quota = sizes(workflows)
+	require.Equal(t, 16, nodes)
+	require.Equal(t, 128, quota)
+	require.Equal(t, "16 GPU nodes and the trace's priority classes", workflows[0].Description)
+}
