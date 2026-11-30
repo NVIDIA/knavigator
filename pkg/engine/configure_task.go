@@ -287,7 +287,7 @@ func (task *ConfigureTask) Exec(ctx context.Context) error {
 	var err error
 	for e := range errs {
 		if e != nil {
-			log.Errorf("configuration error: %v", e)
+			log.ErrorS(e, "Configuration failed")
 			err = e
 		}
 	}
@@ -307,12 +307,12 @@ func (task *ConfigureTask) Exec(ctx context.Context) error {
 
 func (task *ConfigureTask) updateNamespaces(ctx context.Context) error {
 	for _, ns := range task.Namespaces {
-		log.Infof("%s namespace %s", ns.Op, ns.Name)
+		log.InfoS("Configuring namespace", "op", ns.Op, "name", ns.Name)
 		switch ns.Op {
 		case OpCreate:
 			_, err := task.client.CoreV1().Namespaces().Get(ctx, ns.Name, metav1.GetOptions{})
 			if err == nil {
-				log.Infof("Namespace %s already exist", ns.Name)
+				log.InfoS("Namespace already exists", "name", ns.Name)
 			} else if errors.IsNotFound(err) {
 				ns := &corev1.Namespace{
 					ObjectMeta: metav1.ObjectMeta{
@@ -330,7 +330,7 @@ func (task *ConfigureTask) updateNamespaces(ctx context.Context) error {
 			if err != nil {
 				return fmt.Errorf("%s: failed to delete namespace %s: %w", task.ID(), ns.Name, err)
 			}
-			log.Infof("Namespace %s deleted", ns.Name)
+			log.InfoS("Namespace deleted", "name", ns.Name)
 		}
 	}
 
@@ -339,7 +339,7 @@ func (task *ConfigureTask) updateNamespaces(ctx context.Context) error {
 
 func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 	for _, pc := range task.PriorityClasses {
-		log.Infof("%s PriorityClass %s", pc.Op, pc.Name)
+		log.InfoS("Configuring PriorityClass", "op", pc.Op, "name", pc.Name)
 
 		switch pc.Op {
 		case OpCreate:
@@ -356,13 +356,13 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 				samePolicy := pc.PreemptionPolicy == nil ||
 					(curObj.PreemptionPolicy != nil && *curObj.PreemptionPolicy == *pc.PreemptionPolicy)
 				if curObj.Value == newObj.Value && samePolicy {
-					log.Infof("PriorityClass %s with value %d already exist", curObj.Name, curObj.Value)
+					log.InfoS("PriorityClass already exists", "name", curObj.Name, "value", curObj.Value)
 				} else {
-					log.Infof("Updating PriorityClass %s with value %d", newObj.Name, newObj.Value)
+					log.InfoS("Updating PriorityClass", "name", newObj.Name, "value", newObj.Value)
 					_, err = task.client.SchedulingV1().PriorityClasses().Update(ctx, newObj, metav1.UpdateOptions{})
 				}
 			} else if errors.IsNotFound(err) {
-				log.Infof("Creating PriorityClass %s with value %d", newObj.Name, newObj.Value)
+				log.InfoS("Creating PriorityClass", "name", newObj.Name, "value", newObj.Value)
 				_, err = task.client.SchedulingV1().PriorityClasses().Create(ctx, newObj, metav1.CreateOptions{})
 			}
 			if err != nil {
@@ -374,7 +374,7 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 			if err != nil {
 				return fmt.Errorf("%s: failed to delete PriorityClass %s: %w", task.ID(), pc.Name, err)
 			}
-			log.Infof("PriorityClass %s deleted", pc.Name)
+			log.InfoS("PriorityClass deleted", "name", pc.Name)
 		}
 	}
 
@@ -383,7 +383,7 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 
 func (task *ConfigureTask) updateConfigmaps(ctx context.Context) error {
 	for _, cm := range task.ConfigMaps {
-		log.Infof("%s configmap %s", cm.Op, cm.Name)
+		log.InfoS("Configuring configmap", "op", cm.Op, "name", cm.Name)
 		switch cm.Op {
 		case OpCreate:
 			var op string
@@ -405,20 +405,20 @@ func (task *ConfigureTask) updateConfigmaps(ctx context.Context) error {
 			if err != nil {
 				return fmt.Errorf("%s: failed to %s configmap %s: %w", task.ID(), op, cm.Name, err)
 			}
-			log.Infof("Configmap %s %sd", cm.Name, op)
+			log.InfoS("Configmap applied", "name", cm.Name, "op", op)
 
 		case OpDelete:
 			_, err := task.client.CoreV1().ConfigMaps(cm.Namespace).Get(ctx, cm.Name, metav1.GetOptions{})
 			if err == nil {
 				err = task.client.CoreV1().ConfigMaps(cm.Namespace).Delete(ctx, cm.Name, metav1.DeleteOptions{})
 			} else if errors.IsNotFound(err) {
-				log.V(4).Infof("Configmap %s does not exist; nothing to delete", cm.Name)
+				log.V(4).InfoS("Configmap does not exist; nothing to delete", "name", cm.Name)
 				err = nil
 			}
 			if err != nil {
 				return fmt.Errorf("%s: failed to delete configmap %s: %w", task.ID(), cm.Name, err)
 			}
-			log.Infof("Configmap %s deleted", cm.Name)
+			log.InfoS("Configmap deleted", "name", cm.Name)
 		}
 	}
 
@@ -453,7 +453,7 @@ func (task *ConfigureTask) restartDeployment(ctx context.Context, dr *deployment
 
 		dName = list.Items[0].Name
 	}
-	log.Infof("Restarting deployment %s", dName)
+	log.InfoS("Restarting deployment", "name", dName)
 
 	update := fmt.Sprintf(`{"spec": {"template": {"metadata": {"annotations": {"kubectl.kubernetes.io/restartedAt": "%s"}}}}}`,
 		time.Now().Format("2006-01-02T15:04:05-07:00"))
@@ -471,11 +471,11 @@ func (task *ConfigureTask) restartDeployment(ctx context.Context, dr *deployment
 		case <-timer.C:
 			d, err := dClient.Get(ctx, dName, metav1.GetOptions{})
 			if err != nil {
-				log.Errorf("failed to get status for deployment %s : %v", dName, err)
+				log.ErrorS(err, "Cannot get deployment status", "name", dName)
 			} else if d.Status.UnavailableReplicas != 0 {
-				log.V(4).Infof("Restarting deployment %s: %d unavailable replicas", dName, d.Status.UnavailableReplicas)
+				log.V(4).InfoS("Deployment still restarting", "name", dName, "unavailableReplicas", d.Status.UnavailableReplicas)
 			} else {
-				log.Infof("Restarted deployment %s", dName)
+				log.InfoS("Restarted deployment", "name", dName)
 				return nil
 			}
 			timer.Reset(delay)
@@ -499,7 +499,7 @@ func (task *ConfigureTask) updateVirtualNodes(ctx context.Context) error {
 		// update helm repo
 		args := []string{"repo", "add", "--force-update", "knavigator", "https://nvidia.github.io/knavigator/helm-charts"}
 
-		log.V(4).Infof("Updating helm repo")
+		log.V(4).InfoS("Updating helm repo")
 
 		if err := runCommand(ctx, "helm", args); err != nil {
 			return err
@@ -530,7 +530,7 @@ func (task *ConfigureTask) updateVirtualNodes(ctx context.Context) error {
 		args := []string{"upgrade", "--install", "virtual-nodes", chart,
 			"--wait", "--set-json", nodeExpr}
 
-		log.V(4).Infof("Updating nodes with %v", append([]string{"helm"}, args...))
+		log.V(4).InfoS("Updating nodes", "command", append([]string{"helm"}, args...))
 
 		if err = runCommand(ctx, "helm", args); err != nil || done {
 			return err
@@ -580,7 +580,7 @@ func runCommand(ctx context.Context, exe string, args []string) error {
 	command.Stderr = &stderr
 
 	if err := command.Run(); err != nil {
-		log.Errorf("failed to run command: err:%v stdout:%s stderr:%s", err, stdout.String(), stderr.String())
+		log.ErrorS(err, "Command failed", "stdout", stdout.String(), "stderr", stderr.String())
 		return err
 	}
 

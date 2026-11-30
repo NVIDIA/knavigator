@@ -95,7 +95,7 @@ func (task *DeleteObjTask) Exec(ctx context.Context) error {
 
 	for _, name := range info.Names {
 		for i := range info.GVR {
-			log.V(4).Infof("Deleting objects %s %v", info.GVR[i].String(), info.Names)
+			log.V(4).InfoS("Deleting objects", "gvr", info.GVR[i], "names", info.Names)
 			err = task.client.Resource(info.GVR[i]).Namespace(info.Namespace).Delete(ctx, name, opt)
 			if err != nil {
 				return err

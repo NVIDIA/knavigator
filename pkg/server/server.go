@@ -78,15 +78,15 @@ func (srv *Server) Run() error {
 	// Server
 	g.Add(
 		func() error {
-			log.Infof("Starting server at %s", srv.s.Addr)
+			log.InfoS("Starting server", "addr", srv.s.Addr)
 			return srv.s.ListenAndServe()
 		},
 		func(err error) {
-			log.Errorf("Stopping server: %v", err)
+			log.ErrorS(err, "Stopping server")
 			if err := srv.s.Shutdown(ctx); err != nil {
-				log.Errorf("Error during server shutdown: %v", err)
+				log.ErrorS(err, "Server shutdown failed")
 			}
-			log.Infof("Server stopped")
+			log.InfoS("Server stopped")
 		})
 
 	return g.Run()
