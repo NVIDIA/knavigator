@@ -142,4 +142,4 @@ jobs:
           done
 
       - name: Run helm unittest
-        run: helm unittest charts/node-resource-exporter
+        run: helm unittest charts/node-resource-exporter charts/virtual-nodes
