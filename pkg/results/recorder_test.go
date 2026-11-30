@@ -157,7 +157,7 @@ func TestFinishWarnsWhenNoNodeHasTheRackLabel(t *testing.T) {
 			rec.SetRackLabel(tc.label)
 			require.NoError(t, rec.Finish(context.Background(), t.TempDir(), time.Minute, nil, 1, 0, DefaultBSLDFloor))
 			if tc.warns {
-				require.Contains(t, logs.String(), `Results: no GPU node has the label "example.com/rack"`)
+				require.Contains(t, logs.String(), `"Results: no GPU node has the label" label="example.com/rack"`)
 			} else {
 				require.NotContains(t, logs.String(), "no GPU node has the label")
 			}
