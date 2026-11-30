@@ -62,10 +62,6 @@ exclude=(
 	# Third-party content: a terminal color scheme copied from
 	# iTerm2-Color-Schemes, whose comment marker is "!".
 	'.xresources'
-
-	# Pending: an open pull request changes this file. Remove the entry, and
-	# add or align the header, once the pull request merges.
-	'.github/workflows/helm.yml' # NVIDIA/knavigator#227
 )
 
 go_template=$(cat <<'TEMPLATE'
