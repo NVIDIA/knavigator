@@ -69,10 +69,10 @@ func newUpdateNodesTask(client *kubernetes.Clientset, cfg *config.Task) (*Update
 func (p *nodeStateParams) validate(taskType, taskID string, params map[string]interface{}) error {
 	data, err := yaml.Marshal(params)
 	if err != nil {
-		return fmt.Errorf("failed to parse parameters in %s task %s: %v", taskType, taskID, err)
+		return fmt.Errorf("failed to parse parameters in %s task %s: %w", taskType, taskID, err)
 	}
 	if err = yaml.Unmarshal(data, p); err != nil {
-		return fmt.Errorf("failed to parse parameters in %s task %s: %v", taskType, taskID, err)
+		return fmt.Errorf("failed to parse parameters in %s task %s: %w", taskType, taskID, err)
 	}
 
 	if len(p.Selectors) == 0 {
@@ -96,7 +96,7 @@ func (task *UpdateNodesTask) Exec(ctx context.Context) error {
 
 	patch, err := utils.NewPatchData(task.State)
 	if err != nil {
-		return fmt.Errorf("%s: failed to generate patch: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to generate patch: %w", task.ID(), err)
 	}
 
 	for _, node := range nodeList.Items {

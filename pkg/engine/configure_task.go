@@ -153,10 +153,10 @@ func newConfigureTask(client *kubernetes.Clientset, cfg *config.Task) (*Configur
 func (task *ConfigureTask) validate(params map[string]interface{}) error {
 	data, err := yaml.Marshal(params)
 	if err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 	if err = yaml.Unmarshal(data, &task.configureTaskParams); err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 
 	for _, ns := range task.Namespaces {
@@ -307,13 +307,13 @@ func (task *ConfigureTask) updateNamespaces(ctx context.Context) error {
 				_, err = task.client.CoreV1().Namespaces().Create(ctx, ns, metav1.CreateOptions{})
 			}
 			if err != nil {
-				return fmt.Errorf("%s: failed to create namespace %s: %v", task.ID(), ns.Name, err)
+				return fmt.Errorf("%s: failed to create namespace %s: %w", task.ID(), ns.Name, err)
 			}
 
 		case OpDelete:
 			err := task.client.CoreV1().Namespaces().Delete(ctx, ns.Name, metav1.DeleteOptions{})
 			if err != nil {
-				return fmt.Errorf("%s: failed to delete namespace %s: %v", task.ID(), ns.Name, err)
+				return fmt.Errorf("%s: failed to delete namespace %s: %w", task.ID(), ns.Name, err)
 			}
 			log.Infof("Namespace %s deleted", ns.Name)
 		}
@@ -348,13 +348,13 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 				_, err = task.client.SchedulingV1().PriorityClasses().Create(ctx, newObj, metav1.CreateOptions{})
 			}
 			if err != nil {
-				return fmt.Errorf("%s: failed to create PriorityClass %s: %v", task.ID(), pc.Name, err)
+				return fmt.Errorf("%s: failed to create PriorityClass %s: %w", task.ID(), pc.Name, err)
 			}
 
 		case OpDelete:
 			err := task.client.SchedulingV1().PriorityClasses().Delete(ctx, pc.Name, metav1.DeleteOptions{})
 			if err != nil {
-				return fmt.Errorf("%s: failed to delete PriorityClass %s: %v", task.ID(), pc.Name, err)
+				return fmt.Errorf("%s: failed to delete PriorityClass %s: %w", task.ID(), pc.Name, err)
 			}
 			log.Infof("PriorityClass %s deleted", pc.Name)
 		}
@@ -385,7 +385,7 @@ func (task *ConfigureTask) updateConfigmaps(ctx context.Context) error {
 				_, err = task.client.CoreV1().ConfigMaps(cm.Namespace).Create(ctx, cmap, metav1.CreateOptions{})
 			}
 			if err != nil {
-				return fmt.Errorf("%s: failed to %s configmap %s: %v", task.ID(), op, cm.Name, err)
+				return fmt.Errorf("%s: failed to %s configmap %s: %w", task.ID(), op, cm.Name, err)
 			}
 			log.Infof("Configmap %s %sd", cm.Name, op)
 
@@ -398,7 +398,7 @@ func (task *ConfigureTask) updateConfigmaps(ctx context.Context) error {
 				err = nil
 			}
 			if err != nil {
-				return fmt.Errorf("%s: failed to delete configmap %s: %v", task.ID(), cm.Name, err)
+				return fmt.Errorf("%s: failed to delete configmap %s: %w", task.ID(), cm.Name, err)
 			}
 			log.Infof("Configmap %s deleted", cm.Name)
 		}

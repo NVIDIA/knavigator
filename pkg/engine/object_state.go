@@ -37,10 +37,10 @@ type ObjStateTask struct {
 func (task *ObjStateTask) validate(params map[string]interface{}) error {
 	data, err := yaml.Marshal(params)
 	if err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 	if err = yaml.Unmarshal(data, &task.StateParams); err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 
 	if len(task.RefTaskID) == 0 {

@@ -75,7 +75,7 @@ func (ns *NameSelector) Finalize() error {
 		for _, pattern := range list.Patterns {
 			tpl, err := template.New("name").Parse(pattern)
 			if err != nil {
-				return fmt.Errorf("failed to parse template %s: %v", pattern, err)
+				return fmt.Errorf("failed to parse template %s: %w", pattern, err)
 			}
 			if err = ns.addName(tpl, pattern, list.Params); err != nil {
 				return err
@@ -95,7 +95,7 @@ func (ns *NameSelector) Finalize() error {
 		}
 		tpl, err := template.New("name").Parse(r.Pattern)
 		if err != nil {
-			return fmt.Errorf("failed to parse template %s: %v", r.Pattern, err)
+			return fmt.Errorf("failed to parse template %s: %w", r.Pattern, err)
 		}
 		for _, rng := range r.Ranges {
 			matches := rangeRegex.FindAllStringSubmatch(strings.TrimSpace(rng), -1)
@@ -109,11 +109,11 @@ func (ns *NameSelector) Finalize() error {
 			if match[1] != "" && match[2] != "" { // from-to range
 				start, err := strconv.Atoi(match[1])
 				if err != nil {
-					return fmt.Errorf("invalid range %q in name range: %v", rng, err)
+					return fmt.Errorf("invalid range %q in name range: %w", rng, err)
 				}
 				end, err := strconv.Atoi(match[2])
 				if err != nil {
-					return fmt.Errorf("invalid range %q in name range: %v", rng, err)
+					return fmt.Errorf("invalid range %q in name range: %w", rng, err)
 				}
 				if start > end {
 					return fmt.Errorf("invalid range %q in name range", rng)
@@ -127,7 +127,7 @@ func (ns *NameSelector) Finalize() error {
 			} else if match[3] != "" { // single value range
 				indx, err := strconv.Atoi(match[3])
 				if err != nil {
-					return fmt.Errorf("invalid range %q in name range: %v", rng, err)
+					return fmt.Errorf("invalid range %q in name range: %w", rng, err)
 				}
 				r.Params["_INDEX_"] = indx
 				if err = ns.addName(tpl, r.Pattern, r.Params); err != nil {
@@ -150,7 +150,7 @@ func (ns *NameSelector) Finalize() error {
 func (ns *NameSelector) addName(tpl *template.Template, pattern string, params map[string]interface{}) error {
 	buf := new(bytes.Buffer)
 	if err := tpl.Execute(buf, params); err != nil {
-		return fmt.Errorf("failed to execute template %s: %v", pattern, err)
+		return fmt.Errorf("failed to execute template %s: %w", pattern, err)
 	}
 	ns.names = append(ns.names, buf.String())
 	return nil

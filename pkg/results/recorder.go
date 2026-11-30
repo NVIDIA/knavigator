@@ -535,7 +535,7 @@ func (r *Recorder) SetRackLabel(label string) {
 func (r *Recorder) listNodes(ctx context.Context) ([]corev1.Node, error) {
 	list, err := r.client.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("failed to list nodes: %v", err)
+		return nil, fmt.Errorf("failed to list nodes: %w", err)
 	}
 	return list.Items, nil
 }

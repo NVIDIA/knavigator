@@ -46,12 +46,12 @@ func Flag2Verbosity(f *flag.Flag) int {
 func ExecTemplate(tpl *template.Template, params map[string]interface{}) ([]byte, error) {
 	buf := new(bytes.Buffer)
 	if err := tpl.Execute(buf, params); err != nil {
-		return nil, fmt.Errorf("failed to execute template: %v", err)
+		return nil, fmt.Errorf("failed to execute template: %w", err)
 	}
 
 	dat, err := yaml.YAMLToJSON(buf.Bytes())
 	if err != nil {
-		return nil, fmt.Errorf("failed to convert YAML to JSON for template: %v", err)
+		return nil, fmt.Errorf("failed to convert YAML to JSON for template: %w", err)
 	}
 
 	return dat, nil
@@ -75,7 +75,7 @@ func GenerateNames(pattern string, n int, params map[string]interface{}) ([]stri
 			params["_ENUM_"] = atomic.AddInt64(&objID, 1)
 			buf := new(bytes.Buffer)
 			if err := tpl.Execute(buf, params); err != nil {
-				return nil, fmt.Errorf("failed to execute template %s: %v", pattern, err)
+				return nil, fmt.Errorf("failed to execute template %s: %w", pattern, err)
 			}
 			names[i] = buf.String()
 		}
@@ -88,7 +88,7 @@ func Exp2Regexp(expr []string) ([]*regexp.Regexp, error) {
 	for i, r := range expr {
 		var err error
 		if re[i], err = regexp.Compile(r); err != nil {
-			return nil, fmt.Errorf("failed to compile regexp '%s': %v", r, err)
+			return nil, fmt.Errorf("failed to compile regexp '%s': %w", r, err)
 		}
 	}
 	return re, nil

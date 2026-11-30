@@ -327,7 +327,7 @@ func aggregate(w io.Writer, pattern, baseline string) error {
 func resultDirs(pattern string) ([]string, error) {
 	matches, err := filepath.Glob(pattern)
 	if err != nil {
-		return nil, fmt.Errorf("%q: %v", pattern, err)
+		return nil, fmt.Errorf("%q: %w", pattern, err)
 	}
 	// Skip files such as run logs that sit next to the result directories.
 	var dirs []string

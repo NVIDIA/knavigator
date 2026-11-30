@@ -97,7 +97,7 @@ func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, name
 func getNodeResourceMap(ctx context.Context, kubeClient *kubernetes.Clientset, namespace string) (map[string]*resourceList, error) {
 	pods, err := kubeClient.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("failed to list the pods: %v", err)
+		return nil, fmt.Errorf("failed to list the pods: %w", err)
 	}
 	log.V(4).Infof("Found %d pods in %q namespace", len(pods.Items), namespace)
 

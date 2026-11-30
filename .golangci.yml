@@ -21,6 +21,7 @@ run:
 linters:
   default: none
   enable:
+    - errorlint
 #    - gosec
     - govet
     - ineffassign
@@ -32,6 +33,11 @@ linters:
       - text: "Error return value of .* is not checked"
         linters:
           - errcheck
+      # Temporary: #217, #238, #241 and #242 change these files. A follow-up removes this
+      # rule and fixes them once those pull requests merge.
+      - path: ^pkg/(engine/(engine|submit_object_task|types|check_pod_task|check_pod_task_test)|results/(summary|summary_test))\.go$
+        linters:
+          - errorlint
 
 issues:
   max-issues-per-linter: 0

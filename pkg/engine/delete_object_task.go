@@ -67,10 +67,10 @@ func newDeleteObjTask(client *dynamic.DynamicClient, getter ObjInfoAccessor, cfg
 func (task *DeleteObjTask) validate(params map[string]interface{}) (err error) {
 	data, err := yaml.Marshal(params)
 	if err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 	if err = yaml.Unmarshal(data, &task.deleteObjTaskParams); err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 
 	if len(task.RefTaskID) == 0 {

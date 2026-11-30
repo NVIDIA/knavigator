@@ -68,10 +68,10 @@ func newCheckConfigmapTask(client *kubernetes.Clientset, cfg *config.Task) (*Che
 func (task *CheckConfigmapTask) validate(params map[string]interface{}) error {
 	data, err := yaml.Marshal(params)
 	if err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 	if err = yaml.Unmarshal(data, &task.checkConfigmapTaskParams); err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 
 	if len(task.Name) == 0 || len(task.Namespace) == 0 {
@@ -92,7 +92,7 @@ func (task *CheckConfigmapTask) validate(params map[string]interface{}) error {
 func (task *CheckConfigmapTask) Exec(ctx context.Context) error {
 	cm, err := task.client.CoreV1().ConfigMaps(task.Namespace).Get(ctx, task.Name, metav1.GetOptions{})
 	if err != nil {
-		return fmt.Errorf("%s: failed to get configmap %s/%s: %v", task.ID(), task.Namespace, task.Name, err)
+		return fmt.Errorf("%s: failed to get configmap %s/%s: %w", task.ID(), task.Namespace, task.Name, err)
 	}
 
 	return task.compareConfigMaps(cm.Data)
