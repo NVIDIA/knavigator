@@ -5,6 +5,7 @@ The conformance tests show which kinds of workload a scheduler handles, such as 
 | Test | Pass when |
 |------|-----------|
 | [job-gang](../resources/conformance/job-gang) | a 3-pod gang that fits on only 2 nodes places no pod, and all 3 pods run once a third node opens |
+| [node-drain](../resources/conformance/node-drain) | a job's 2 pods, evicted when their node is drained, run again on other nodes and not on the drained node |
 
 ## Running the tests
 
@@ -18,7 +19,7 @@ source scripts/env.sh && deploy_kwok
 
 `k8s` tests the default scheduler, which needs no install. `tests/ci/test_conformance.sh <scheduler>` runs both steps, as the nightly job does for each scheduler.
 
-The runner runs every test that has a workflow for the scheduler and prints `supports` or `does not support` for each. Each test runs in the `conformance` namespace, which the runner deletes afterward. Use a cluster you can spare, since tests cordon and add nodes.
+The runner runs every test that has a workflow for the scheduler and prints `supports` or `does not support` for each. Each test runs in the `conformance` namespace, which the runner deletes afterward. Use a cluster you can spare. Tests cordon, taint, and add nodes. A test's `setup.sh` can also replace KWOK stages, and the runner does not restore them.
 
 ## Grafana
 
