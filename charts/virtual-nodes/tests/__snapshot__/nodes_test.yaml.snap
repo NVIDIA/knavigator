@@ -160,14 +160,14 @@ matches the values-example.yaml snapshot:
         beta.kubernetes.io/arch: amd64
         beta.kubernetes.io/os: linux
         kubernetes.io/arch: amd64
-        kubernetes.io/hostname: virtual-dgxh100.80g-0321652364
+        kubernetes.io/hostname: virtual-dgxh100.80g-0321652364n
         kubernetes.io/os: linux
         kubernetes.io/role: agent
         node-role.kubernetes.io/agent: ""
         nvidia.com/gpu.count: "8"
         nvidia.com/gpu.product: NVIDIA-H100-SXM4-80GB
         type: kwok
-      name: virtual-dgxh100.80g-0321652364
+      name: virtual-dgxh100.80g-0321652364n
     status:
       allocatable:
         cpu: 224
