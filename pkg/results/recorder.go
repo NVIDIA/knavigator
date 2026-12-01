@@ -308,8 +308,12 @@ func (r *Recorder) halt() {
 // canceled, so the push gets its own.
 func (r *Recorder) Abort() {
 	r.halt()
-	if err := errors.Join(r.closeEventLog()); err != nil {
-		log.Warningf("Results: %v", err)
+	eventLogErr, probesErr := r.closeEventLog()
+	if eventLogErr != nil {
+		log.ErrorS(eventLogErr, "Results: cannot finish events.jsonl")
+	}
+	if probesErr != nil {
+		log.ErrorS(probesErr, "Results: cannot finish probes.json")
 	}
 	if r.pusher == nil {
 		return
@@ -608,7 +612,7 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 		return errors.Join(eventLogErr, probesErr)
 	}
 	if eventLogErr != nil {
-		log.Warningf("Results: %v", eventLogErr)
+		log.ErrorS(eventLogErr, "Results: cannot finish events.jsonl")
 	}
 	m, err := r.manifest(ctx, dir, nodeList, nodes, harness, imagesOf(imagePods), speedup, bsldFloor)
 	if err != nil {
