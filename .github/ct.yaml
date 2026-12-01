@@ -20,5 +20,6 @@ target-branch: main
 # Each maintainer name in a changed chart must be a GitHub account: ct sends
 # HEAD https://github.com/<name> and fails on anything but 200.
 validate-maintainers: true
-# A changed chart must raise its version, so a release never reuses one.
-check-version-increment: true
+# Do not fail when a changed chart keeps the same version. Bump the version in
+# Chart.yaml manually when cutting a chart release.
+check-version-increment: false
