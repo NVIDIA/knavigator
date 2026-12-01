@@ -35,13 +35,13 @@ It reports `SchedulingThroughput`, the pods scheduled in each 1s window, as the 
 | Control plane | API server in the test process; no controllers or kubelet | Test API server, or a real cluster for e2e | A real cluster, such as kind, with all controllers |
 | Nodes | Node objects only | Node objects, or real nodes for e2e | KWOK virtual nodes, or real nodes |
 | Workload unit | Pods from templates | Pods and objects per test case | Jobs and custom resources from [templates](../resources/templates), or a replayed trace |
-| Main results | Throughput; attempt, plugin and extension point latency | Pass or fail | Makespan, GPU utilization, pod and job wait, gang assembly, evictions, fragmentation ([metrics](metrics.md)) |
-| Gate | Per workload throughput threshold in CI | Test failure | None built in; compare runs with `-aggregate` |
+| Main results | Throughput; attempt, plugin and extension point latency | Pass or fail | Makespan, GPU utilization, pod and job wait, scheduling throughput, gang assembly, evictions, fragmentation ([metrics](metrics.md)) |
+| Gate | Per workload throughput threshold in CI | Test failure | None; it reports metrics, and `-aggregate` combines repeated runs |
 | Typical scale | Up to 20000 nodes | Small | Hundreds to thousands of virtual nodes |
 
 ## Comparing numbers
 
-Do not compare pods per second from the two tools. They measure different things.
+Do not compare pods per second from the two tools. They measure different things. Knavigator's `scheduling_throughput` uses the same one-second windows and percentiles as `SchedulingThroughput`, so the definition matches, but the numbers still do not.
 
 scheduler_perf measures the scheduler alone. No controllers or kubelets compete with it for the API server.
 
