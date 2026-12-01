@@ -21,7 +21,7 @@ Release membership follows Git tag ancestry. Release dates are GitHub publicatio
 - `-aggregate '<glob>'` to summarize repeated runs with mean, sample standard deviation, range, coefficient of variation, bootstrap confidence intervals, and a stability indicator. ([#170](https://github.com/NVIDIA/knavigator/pull/170))
 - `pkg/eventlog` with a validated JSON Lines event format, schema version 1, and strict reading of sequences, timestamps, fields, and transitions. This adds the package. ([#157](https://github.com/NVIDIA/knavigator/pull/157))
 - `run-comparison.json` Grafana dashboard that compares runs side by side in one table. ([#191](https://github.com/NVIDIA/knavigator/pull/191))
-- `-results` also writes `events.jsonl` in the `pkg/eventlog` format: the transitions of each Pod and Job that is created during the run and has a Scheduling Capabilities Suite `probe`, `job` or `tenant` label.
+- `-results` also writes `events.jsonl` in the `pkg/eventlog` format: the transitions of each Pod and Job that is created during the run and has a Scheduling Capabilities Suite `probe`, `job` or `tenant` label. ([#257](https://github.com/NVIDIA/knavigator/pull/257))
 
 ### Changed
 
