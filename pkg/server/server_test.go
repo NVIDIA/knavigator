@@ -119,6 +119,13 @@ func TestWorkflowHandler(t *testing.T) {
 			wantBody: "Unable to read request body\n",
 		},
 		{
+			name:     "body over the limit returns 413",
+			method:   http.MethodPost,
+			body:     strings.NewReader("#" + strings.Repeat("x", maxBodyBytes)),
+			wantCode: http.StatusRequestEntityTooLarge,
+			wantBody: "Request body too large\n",
+		},
+		{
 			name:     "workflow that fails returns 500 with the engine error",
 			method:   http.MethodPost,
 			body:     strings.NewReader("name: bad\ntasks:\n- id: t1\n  type: Bogus\n"),
@@ -153,6 +160,7 @@ func TestNew(t *testing.T) {
 
 	srv := New(newEngine(t), 8080)
 	require.Equal(t, ":8080", srv.s.Addr)
+	require.Equal(t, readHeaderTimeout, srv.s.ReadHeaderTimeout)
 
 	testCases := []struct {
 		name     string
