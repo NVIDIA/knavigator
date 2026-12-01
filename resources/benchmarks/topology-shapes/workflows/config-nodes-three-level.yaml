@@ -1,0 +1,94 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: config-nodes-three-level
+description: 32 virtual nodes of 8 GPUs in 2 blocks of 4 racks of 4 hosts, with one empty host
+tasks:
+# Every rack and block value is unique in the cluster, so a node label check names one domain.
+# occupier=gap nodes get one 6-GPU occupier pod each and keep 2 GPUs, room for one 2-GPU pod. The
+# one occupier=none node, target-host=true, keeps all 8 GPUs, room for four:
+#
+#   rack1 (block1): the empty host and 3 gap hosts, 4 + 3 = 7 pods
+#   rack2-rack4 (block1), rack5-rack8 (block2): 4 gap hosts, 4 pods each
+#   block1: 7 + 3 x 4 = 19 pods; block2: 4 x 4 = 16 pods
+- id: configure
+  type: Configure
+  params:
+    nodes:
+    - type: dgxa100.80g
+      count: 1
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-block: block1
+        cloud.provider.com/topology-rack: rack1
+        knavigator.nvidia.com/occupier: none
+        knavigator.nvidia.com/target-host: "true"
+    - type: dgxa100.80g
+      count: 3
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-block: block1
+        cloud.provider.com/topology-rack: rack1
+        knavigator.nvidia.com/occupier: gap
+    - type: dgxa100.80g
+      count: 4
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-block: block1
+        cloud.provider.com/topology-rack: rack2
+        knavigator.nvidia.com/occupier: gap
+    - type: dgxa100.80g
+      count: 4
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-block: block1
+        cloud.provider.com/topology-rack: rack3
+        knavigator.nvidia.com/occupier: gap
+    - type: dgxa100.80g
+      count: 4
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-block: block1
+        cloud.provider.com/topology-rack: rack4
+        knavigator.nvidia.com/occupier: gap
+    - type: dgxa100.80g
+      count: 4
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-block: block2
+        cloud.provider.com/topology-rack: rack5
+        knavigator.nvidia.com/occupier: gap
+    - type: dgxa100.80g
+      count: 4
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-block: block2
+        cloud.provider.com/topology-rack: rack6
+        knavigator.nvidia.com/occupier: gap
+    - type: dgxa100.80g
+      count: 4
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-block: block2
+        cloud.provider.com/topology-rack: rack7
+        knavigator.nvidia.com/occupier: gap
+    - type: dgxa100.80g
+      count: 4
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-block: block2
+        cloud.provider.com/topology-rack: rack8
+        knavigator.nvidia.com/occupier: gap
+    timeout: 5m

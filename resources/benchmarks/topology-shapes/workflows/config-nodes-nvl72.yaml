@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: config-nodes-nvl72
+description: 72 virtual nodes of 4 GPUs in 2 blocks of 2 NVLink domains of 18 nodes
+tasks:
+# An NVL72 rack is 18 nodes of 4 GPUs on one NVLink domain, 72 GPUs. The jobs use 2-GPU pods, so a
+# node holds two. occupier=gap nodes get one occupier pod of 2 GPUs and 100 CPUs each: two such pods
+# need more than the node's 144 CPUs, so each node gets one and keeps room for one 2-GPU pod.
+#
+#   nvl1 (block1): 18 empty nodes = 36 pods, exactly one domain
+#   nvl2 (block1), nvl3 and nvl4 (block2): 18 gap nodes, 18 pods each
+#   block1: 36 + 18 = 54 pods; block2: 18 + 18 = 36 pods
+- id: configure
+  type: Configure
+  params:
+    nodes:
+    - type: gb200
+      count: 18
+      resources:
+        cpu: 144
+        memory: 2Ti
+        nvidia.com/gpu: 4
+        pods: 110
+      labels:
+        nvidia.com/gpu.count: "4"
+        cloud.provider.com/topology-block: block1
+        cloud.provider.com/topology-nvlink-domain: nvl1
+        knavigator.nvidia.com/occupier: none
+    - type: gb200
+      count: 18
+      resources:
+        cpu: 144
+        memory: 2Ti
+        nvidia.com/gpu: 4
+        pods: 110
+      labels:
+        nvidia.com/gpu.count: "4"
+        cloud.provider.com/topology-block: block1
+        cloud.provider.com/topology-nvlink-domain: nvl2
+        knavigator.nvidia.com/occupier: gap
+    - type: gb200
+      count: 18
+      resources:
+        cpu: 144
+        memory: 2Ti
+        nvidia.com/gpu: 4
+        pods: 110
+      labels:
+        nvidia.com/gpu.count: "4"
+        cloud.provider.com/topology-block: block2
+        cloud.provider.com/topology-nvlink-domain: nvl3
+        knavigator.nvidia.com/occupier: gap
+    - type: gb200
+      count: 18
+      resources:
+        cpu: 144
+        memory: 2Ti
+        nvidia.com/gpu: 4
+        pods: 110
+      labels:
+        nvidia.com/gpu.count: "4"
+        cloud.provider.com/topology-block: block2
+        cloud.provider.com/topology-nvlink-domain: nvl4
+        knavigator.nvidia.com/occupier: gap
+    timeout: 5m

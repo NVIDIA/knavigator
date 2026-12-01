@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: run-uneven
+description: on racks of 2, 4, 6 and 10 nodes, a job for the largest rack, then one for the smallest
+tasks:
+# 12 pods of 6 GPUs, one on each occupier=gap node, leaving room for one 2-GPU pod there. A
+# placement blind to topology takes those nodes first, across racks 2, 3 and 4.
+- id: occupier
+  type: SubmitObj
+  params:
+    refTaskId: register
+    params:
+      job: occupier
+      replicas: 12
+      gpu: 6
+      ttl: 6m
+      occupier: gap
+- id: occupier-running
+  type: CheckPod
+  params:
+    refTaskId: occupier
+    status: Running
+    nodeLabels:
+      knavigator.nvidia.com/occupier: gap
+    timeout: 3m
+# v1, 32 pods of 2 GPUs, must share one rack. That is 8 nodes' worth, more than an average rack of
+# 5.5 nodes holds and more than rack3, the next largest, holds even when empty (24). Only rack4 has
+# room (34). v1 keeps running while v2 is placed. An empty -var v1_required= or v2_preferred= drops
+# that job's topology annotations.
+- id: v1
+  type: SubmitObj
+  params:
+    refTaskId: register
+    params:
+      job: v1-required-rack
+      replicas: 32
+      gpu: 2
+      ttl: 2m
+      required: ${v1_required:-cloud.provider.com/topology-rack}
+- id: v1-in-rack4
+  type: CheckPod
+  params:
+    refTaskId: v1
+    status: Running
+    nodeLabels:
+      cloud.provider.com/topology-rack: rack4
+    timeout: 2m
+# v2, 7 pods, prefers one rack. With v1 in rack4, wherever its pods went, rack4 has room for 2,
+# rack2 for 4 and rack3 for 6: only rack1, 2 empty nodes, has room for 7 (8).
+- id: v2
+  type: SubmitObj
+  params:
+    refTaskId: register
+    params:
+      job: v2-preferred-rack
+      replicas: 7
+      gpu: 2
+      ttl: 30s
+      preferred: ${v2_preferred:-cloud.provider.com/topology-rack}
+- id: v2-in-rack1
+  type: CheckPod
+  params:
+    refTaskId: v2
+    status: Running
+    nodeLabels:
+      cloud.provider.com/topology-rack: rack1
+    timeout: 2m
+# Checked once, right after v2's placement: v1 and the occupier still run, so they held their room
+# while v2 was placed.
+- id: v1-held
+  type: CheckPod
+  params:
+    refTaskId: v1
+    status: Running
+    nodeLabels:
+      cloud.provider.com/topology-rack: rack4
+- id: occupier-held
+  type: CheckPod
+  params:
+    refTaskId: occupier
+    status: Running
+    nodeLabels:
+      knavigator.nvidia.com/occupier: gap
+- id: v2-done
+  type: CheckPod
+  params:
+    refTaskId: v2
+    status: Succeeded
+    timeout: 2m
+- id: v1-done
+  type: CheckPod
+  params:
+    refTaskId: v1
+    status: Succeeded
+    timeout: 3m

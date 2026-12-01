@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: config-nodes-uneven
+description: 22 virtual nodes of 8 GPUs in racks of 2, 4, 6 and 10 nodes
+tasks:
+# The racks average 5.5 nodes, but no two have the same size. occupier=gap nodes get one 6-GPU
+# occupier pod each and keep room for one 2-GPU pod; occupier=none nodes keep room for four:
+#
+#   rack1, 2 nodes:  2 empty           = 8 pods
+#   rack2, 4 nodes:  4 gap             = 4 pods
+#   rack3, 6 nodes:  6 gap             = 6 pods
+#   rack4, 10 nodes: 8 empty and 2 gap = 34 pods
+- id: configure
+  type: Configure
+  params:
+    nodes:
+    - type: dgxa100.80g
+      count: 2
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-rack: rack1
+        knavigator.nvidia.com/occupier: none
+    - type: dgxa100.80g
+      count: 4
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-rack: rack2
+        knavigator.nvidia.com/occupier: gap
+    - type: dgxa100.80g
+      count: 6
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-rack: rack3
+        knavigator.nvidia.com/occupier: gap
+    - type: dgxa100.80g
+      count: 8
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-rack: rack4
+        knavigator.nvidia.com/occupier: none
+    - type: dgxa100.80g
+      count: 2
+      labels:
+        nvidia.com/gpu.count: "8"
+        cloud.provider.com/topology-rack: rack4
+        knavigator.nvidia.com/occupier: gap
+    timeout: 5m

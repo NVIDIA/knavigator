@@ -1,0 +1,149 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: run-three-level
+description: one job per level of block, rack and host, each checked to run in the domain with room
+tasks:
+# 31 pods of 6 GPUs, one on each occupier=gap node, as two do not fit one 8-GPU node. Each of those
+# nodes keeps room for one 2-GPU pod, and the empty host keeps room for four. A placement blind to
+# topology takes the fullest nodes first, the gap nodes, so the checked jobs below spread over racks
+# and blocks. The occupier runs past the last checked job; occupier-held checks that.
+- id: occupier
+  type: SubmitObj
+  params:
+    refTaskId: register
+    params:
+      job: occupier
+      replicas: 31
+      gpu: 6
+      ttl: 6m
+      occupier: gap
+- id: occupier-running
+  type: CheckPod
+  params:
+    refTaskId: occupier
+    status: Running
+    nodeLabels:
+      knavigator.nvidia.com/occupier: gap
+    timeout: 3m
+# Each job runs alone: it is submitted once the one before has finished, plus 10 seconds for the
+# scheduler to release it, so every job finds the same free room. An empty -var t1_required=,
+# t2_preferred= or t3_required= drops that job's topology annotations.
+#
+# t1, 4 pods of 2 GPUs, must share one host. Only the empty host has room for 4; every other host
+# has room for 1.
+- id: t1
+  type: SubmitObj
+  params:
+    refTaskId: register
+    params:
+      job: t1-required-host
+      replicas: 4
+      gpu: 2
+      ttl: 30s
+      required: ${t1_required:-kubernetes.io/hostname}
+- id: t1-on-empty-host
+  type: CheckPod
+  params:
+    refTaskId: t1
+    status: Running
+    nodeLabels:
+      knavigator.nvidia.com/target-host: "true"
+    timeout: 2m
+- id: t1-done
+  type: CheckPod
+  params:
+    refTaskId: t1
+    status: Succeeded
+    timeout: 2m
+- id: t1-settle
+  type: Sleep
+  params:
+    timeout: 10s
+# t2, 6 pods, prefers one rack. Only rack1 has room for 6 (7); every other rack has room for 4.
+- id: t2
+  type: SubmitObj
+  params:
+    refTaskId: register
+    params:
+      job: t2-preferred-rack
+      replicas: 6
+      gpu: 2
+      ttl: 30s
+      preferred: ${t2_preferred:-cloud.provider.com/topology-rack}
+- id: t2-in-rack1
+  type: CheckPod
+  params:
+    refTaskId: t2
+    status: Running
+    nodeLabels:
+      cloud.provider.com/topology-rack: rack1
+    timeout: 2m
+- id: t2-done
+  type: CheckPod
+  params:
+    refTaskId: t2
+    status: Succeeded
+    timeout: 2m
+- id: t2-settle
+  type: Sleep
+  params:
+    timeout: 10s
+# t3, 18 pods, must share one block. Only block1 has room for 18 (19); block2 has room for 16.
+- id: t3
+  type: SubmitObj
+  params:
+    refTaskId: register
+    params:
+      job: t3-required-block
+      replicas: 18
+      gpu: 2
+      ttl: 30s
+      required: ${t3_required:-cloud.provider.com/topology-block}
+- id: t3-in-block1
+  type: CheckPod
+  params:
+    refTaskId: t3
+    status: Running
+    nodeLabels:
+      cloud.provider.com/topology-block: block1
+    timeout: 2m
+- id: occupier-held
+  type: CheckPod
+  params:
+    refTaskId: occupier
+    status: Running
+    nodeLabels:
+      knavigator.nvidia.com/occupier: gap
+- id: t3-done
+  type: CheckPod
+  params:
+    refTaskId: t3
+    status: Succeeded
+    timeout: 2m
+# 17 pods that must share one rack: more than any rack holds even when empty (4 hosts x 4 = 16),
+# while the cluster has room for 35 (31 gap hosts and the empty host). It must wait;
+# check-pending-kueue.yaml checks that it does. An empty
+# -var pending_required= drops its annotations, and then it runs.
+- id: pending
+  type: SubmitObj
+  params:
+    refTaskId: register-pending
+    params:
+      job: p-larger-than-rack
+      replicas: 17
+      gpu: 2
+      ttl: 30s
+      required: ${pending_required:-cloud.provider.com/topology-rack}
