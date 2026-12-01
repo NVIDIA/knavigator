@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# One trace job for Kueue: a suspended Indexed Job that Kueue admits as a whole, so a gang
+# starts only when all its pods fit.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: '{{._NAME_}}'
+  namespace: '{{.namespace}}'
+  labels:
+    app.kubernetes.io/managed-by: knavigator
+    knavigator.nvidia.com/class: '{{.class}}'
+    kueue.x-k8s.io/queue-name: scale-trace
+spec:
+  suspend: true
+  completionMode: Indexed
+  parallelism: {{.gangSize}}
+  completions: {{.gangSize}}
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: knavigator
+      annotations:
+        knavigator.nvidia.com/runtime: '{{.runtime}}'
+    spec:
+      priorityClassName: 'scale-trace-{{.priority}}'
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 0
+      tolerations:
+      - {key: kwok.x-k8s.io/node, value: fake, effect: NoSchedule}
+      containers:
+      - name: work
+        image: registry.k8s.io/pause:3.9
+        resources:
+          requests:
+            {{.cpuResource}}: '{{.cpus}}'
+            memory: {{.memory}}
+            {{.gpuResource}}: '{{.gpus}}'
+          limits:
+            {{.gpuResource}}: '{{.gpus}}'

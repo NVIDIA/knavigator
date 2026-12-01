@@ -1,0 +1,104 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: run-trace
+description: replay the scale trace, with fleet-wide gangs, from a scheduler's job template
+tasks:
+# The template is scheduler specific; the trace below is the same for every scheduler.
+- id: job
+  type: RegisterObj
+  params:
+    template: ${BENCHMARK_TEMPLATE}
+    nameFormat: bench-{{.jobId}}
+    # Indexed Job pods are <job>-<index>-<suffix>.
+    podNameFormat: '{{._NAME_}}-[0-9]+-[a-z0-9]+'
+    podCount: '{{.gangSize}}'
+# The defaults replay the published 4096-node runs (trace digest dbe907b7a896). The mixed trace's
+# classes arrive 16 times as fast on a 64 times larger fleet, and five gangs of over three
+# quarters of the fleet each need it drained, so a scheduler must trade gang start times
+# against keeping GPUs busy.
+- id: trace
+  type: SubmitTrace
+  params:
+    refTaskId: job
+    seed: ${BENCHMARK_SEED:-0}
+    timeLimitFactor: ${BENCHMARK_TIMELIMIT_FACTOR:-2}
+    params:
+      namespace: ${BENCHMARK_NAMESPACE:-scale-trace}
+      exclusive: ${BENCHMARK_EXCLUSIVE:-false}
+      cpus: ${BENCHMARK_POD_CPUS:-1}
+      cpuResource: ${BENCHMARK_CPU_RESOURCE:-cpu}
+      memory: ${BENCHMARK_POD_MEMORY:-8Gi}
+      # deviceclass.resource.kubernetes.io/gpu.nvidia.com requests the GPUs through DRA.
+      gpuResource: ${BENCHMARK_GPU_RESOURCE:-nvidia.com/gpu}
+      # More DRA devices for every pod, such as [{class: dranet-rdma, count: 1}].
+      devices: ${BENCHMARK_POD_DEVICES:-[]}
+    classes:
+    # Numerous, 1 GPU, short (median about 2.5 minutes), high priority, never gangs.
+    - name: inference
+      jobs: ${BENCHMARK_INFERENCE_JOBS:-9600}
+      arrivalInterval: ${BENCHMARK_INFERENCE_ARRIVAL_INTERVAL:-0.375}
+      runtime:
+        mu: ${BENCHMARK_INFERENCE_RUNTIME_MU:-5.0}
+        sigma: ${BENCHMARK_INFERENCE_RUNTIME_SIGMA:-0.9}
+        max: ${BENCHMARK_INFERENCE_RUNTIME_MAX:-1200}
+      gpus: ${BENCHMARK_INFERENCE_GPUS:-[1]}
+      priorities: ${BENCHMARK_INFERENCE_PRIORITIES:-[100, 100, 500]}
+      accounts:
+      - {name: inference, weight: 1}
+    # Rarer, multi-GPU, long (median about 75 minutes, capped at 4 hours), low priority.
+    # About a quarter are gangs of whole nodes.
+    - name: training
+      jobs: ${BENCHMARK_TRAINING_JOBS:-3200}
+      arrivalInterval: ${BENCHMARK_TRAINING_ARRIVAL_INTERVAL:-2.5}
+      runtime:
+        mu: ${BENCHMARK_TRAINING_RUNTIME_MU:-8.4}
+        sigma: ${BENCHMARK_TRAINING_RUNTIME_SIGMA:-1.1}
+        max: ${BENCHMARK_TRAINING_RUNTIME_MAX:-14400}
+      gpus: ${BENCHMARK_TRAINING_GPUS:-[2, 4, 8]}
+      gangFraction: ${BENCHMARK_TRAINING_FRACTION:-0.225}
+      gangSizes: ${BENCHMARK_TRAINING_SIZES:-[2, 2, 4, 8, 16, 48]}
+      gangGpus: ${BENCHMARK_TRAINING_GANG_GPUS:-8}
+      priorities: ${BENCHMARK_TRAINING_PRIORITIES:-[50]}
+      accounts:
+      - {name: research, weight: 0.6}
+      - {name: trading, weight: 0.4}
+    # One job takes the whole fleet; the huge ones each take more than three quarters of it, so
+    # no two of them can run at once. Both arrive at the highest priority.
+    - name: fleet
+      jobs: 1
+      start: ${BENCHMARK_FLEET_START:-2400}
+      runtime: {mu: 7.4955, sigma: 0, max: 1800}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: ${BENCHMARK_FLEET_SIZES:-[4096]}
+      gangGpus: 8
+      priorities: [1000]
+      accounts:
+      - {name: research, weight: 1}
+    - name: huge
+      jobs: ${BENCHMARK_HUGE_JOBS:-4}
+      start: ${BENCHMARK_HUGE_START:-1200}
+      regular: true
+      arrivalInterval: ${BENCHMARK_HUGE_INTERVAL:-1500}
+      runtime: {mu: 7.4955, sigma: 0, max: 1800}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: ${BENCHMARK_HUGE_SIZES:-[3200, 3328, 3456, 3584]}
+      gangGpus: 8
+      priorities: [1000]
+      accounts:
+      - {name: research, weight: 0.5}
+      - {name: trading, weight: 0.5}

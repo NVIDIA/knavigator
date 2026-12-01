@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Completes a trace pod once it has run for the runtime in its knavigator.nvidia.com/runtime
+# annotation. It replaces KWOK's pod-complete stage, which finishes Job pods at once.
+apiVersion: kwok.x-k8s.io/v1alpha1
+kind: Stage
+metadata:
+  name: benchmark-pod-complete
+spec:
+  resourceRef:
+    apiGroup: v1
+    kind: Pod
+  selector:
+    matchLabels:
+      app.kubernetes.io/managed-by: knavigator
+    matchExpressions:
+    - key: .metadata.deletionTimestamp
+      operator: DoesNotExist
+    - key: .status.phase
+      operator: In
+      values: [Running]
+  delay:
+    durationFrom:
+      # Measured from the container start, so a scheduler that updates a running pod does not
+      # restart its runtime.
+      expressionFrom: >-
+        ((.status.containerStatuses[0].state.running.startedAt | fromdateiso8601)
+        + (.metadata.annotations["knavigator.nvidia.com/runtime"] | rtrimstr("s") | tonumber)
+        | ceil | todateiso8601)
+  steps:
+  - patch:
+      type: json
+      subresource: status
+      template: |
+        {{ $now := Now }}
+        {{ $root := . }}
+        - op: test
+          path: /status/phase
+          value: Running
+        - op: add
+          path: /status/containerStatuses
+          value:
+          {{ range $index, $item := .spec.containers }}
+          {{ $origin := index $root.status.containerStatuses $index }}
+          - image: {{ $item.image | Quote }}
+            name: {{ $item.name | Quote }}
+            ready: false
+            restartCount: 0
+            started: false
+            state:
+              terminated:
+                exitCode: 0
+                reason: Completed
+                startedAt: {{ $origin.state.running.startedAt | Quote }}
+                finishedAt: {{ $now | Quote }}
+          {{ end }}
+        - op: add
+          path: /status/phase
+          value: Succeeded

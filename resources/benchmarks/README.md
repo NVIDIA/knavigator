@@ -77,6 +77,17 @@ The run scripts replay a trace at 60 times speed and pass extra flags through to
 TRACE=burst ./scripts/benchmarks/mixed/run-volcano.sh -results ./results-volcano-burst
 ```
 
+## Scale Trace Benchmark Test
+
+The [scale trace](scale-trace/README.md) replays the mixed trace on 4096 virtual GPU nodes with jobs arriving 16 times as fast on a 64 times larger fleet, plus five gangs that each need most or all of the fleet. It is the workload of a published scheduler comparison at 4096 nodes. Every scheduler replays the same trace file. Its README lists the cluster prerequisites, a 64-node smoke preset, a high-pressure preset and the knobs. Kueue is supported here, and slurm-bridge runs it from its own harness.
+
+#### Example
+
+```bash
+PRESET=smoke ./scripts/benchmarks/scale-trace/run-kueue.sh -results ./results-kueue-smoke
+./scripts/benchmarks/scale-trace/run-kueue.sh -results ./results-kueue -results.timeout 240m
+```
+
 ## Scaling Benchmark Test
 
 The scaling benchmark workflow operates on 700 virtual GPU nodes with tho workflows. The first [workflow](scaling/workflows/run-test-multi.yaml) submits is a job with 700 replicas, the second [workflow](scaling/workflows/run-test-single.yaml) submits a batch of 700 single-node jobs.
