@@ -438,7 +438,7 @@ func TestUpdateVirtualNodesInSteps(t *testing.T) {
 			}
 			script := "#!/bin/sh\nif [ \"$1\" = get ]; then exec cat " + values + "; fi\n" +
 				"for last; do :; done\necho \"$last\" >> " + calls + "\n"
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "helm"), []byte(script), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "helm"), []byte(script), 0o755)) // #nosec G306 -- the fake helm on PATH must be executable
 			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 			t.Setenv("KNAVIGATOR_VIRTUAL_NODES_CHART", "chart")
 
@@ -447,7 +447,7 @@ func TestUpdateVirtualNodesInSteps(t *testing.T) {
 			}}
 			require.NoError(t, task.updateVirtualNodes(context.Background()))
 
-			out, err := os.ReadFile(calls)
+			out, err := os.ReadFile(calls) // #nosec G304 -- a file this test created under t.TempDir()
 			require.NoError(t, err)
 			require.Equal(t, tc.calls, strings.Split(strings.TrimSpace(string(out)), "\n"))
 			require.Zero(t, task.Nodes[0].UpTo, "steps must not change the task's nodes")

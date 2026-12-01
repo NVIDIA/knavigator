@@ -98,7 +98,7 @@ func kwokNode(name, gpus string, labels map[string]string) *corev1.Node {
 
 func readJSON(t *testing.T, path string, v any) {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- callers pass files the recorder wrote under t.TempDir()
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(data, v))
 }
@@ -495,10 +495,10 @@ func TestRunID(t *testing.T) {
 func TestFinishRemovesAStaleManifest(t *testing.T) {
 	fastPoll(t)
 	dir := filepath.Join(t.TempDir(), "new-run")
-	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.MkdirAll(dir, 0o750))
 	stale := filepath.Join(dir, "manifest.json")
-	require.NoError(t, os.WriteFile(stale, []byte(`{"run_id": "old-run"}`), 0o644))
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "events.csv"), 0o755))
+	require.NoError(t, os.WriteFile(stale, []byte(`{"run_id": "old-run"}`), 0o600))
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "events.csv"), 0o750))
 
 	rec, err := Start(context.Background(), fake.NewSimpleClientset(), HarnessOptions{})
 	require.NoError(t, err)

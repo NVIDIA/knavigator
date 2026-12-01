@@ -176,7 +176,10 @@ func TestSubmitTraceIgnoresAPILatency(t *testing.T) {
 	var submitted, inFlight, peak atomic.Int32
 	task := slowTraceTask(func(_ context.Context, _ int, _ map[string]interface{}) error {
 		n := inFlight.Add(1)
-		for p := peak.Load(); n > p && !peak.CompareAndSwap(p, n); p = peak.Load() {
+		for p := peak.Load(); n > p; p = peak.Load() {
+			if peak.CompareAndSwap(p, n) {
+				break
+			}
 		}
 		time.Sleep(100 * time.Millisecond)
 		inFlight.Add(-1)
@@ -208,7 +211,7 @@ func TestSubmitTraceReportsSubmitError(t *testing.T) {
 
 func writeTrace(t *testing.T, content string) string {
 	path := filepath.Join(t.TempDir(), "trace.csv")
-	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 	return path
 }
 

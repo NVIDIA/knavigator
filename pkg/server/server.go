@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+// Package server runs the workflows that clients post over HTTP.
 package server
 
 import (
@@ -33,14 +34,17 @@ import (
 	"github.com/NVIDIA/knavigator/pkg/engine"
 )
 
+// Server serves the /workflow endpoint.
 type Server struct {
 	s *http.Server
 }
 
+// WorkflowHandler runs the YAML workflow in the body of each POST request.
 type WorkflowHandler struct {
 	eng *engine.Eng
 }
 
+// New returns a Server that listens on port and runs posted workflows with eng.
 func New(eng *engine.Eng, port int) *Server {
 	mux := http.NewServeMux()
 	mux.Handle("/workflow", &WorkflowHandler{eng: eng})
@@ -53,6 +57,7 @@ func New(eng *engine.Eng, port int) *Server {
 	}
 }
 
+// Run serves until SIGINT or SIGTERM arrives or the listener fails, then shuts the server down.
 func (srv *Server) Run() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -37,6 +37,8 @@ import (
 
 var reDelim *regexp.Regexp
 
+// RegisterObjTask registers an object template and its naming rules, so that later tasks can
+// submit, update, check and delete objects of that kind by referring to this task's ID.
 type RegisterObjTask struct {
 	BaseTask
 	RegisterObjParams
@@ -77,10 +79,10 @@ func newRegisterObjTask(client *discovery.DiscoveryClient, accessor ObjInfoAcces
 func (task *RegisterObjTask) validate(params map[string]interface{}) error {
 	data, err := yaml.Marshal(params)
 	if err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 	if err = yaml.Unmarshal(data, &task.RegisterObjParams); err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 
 	if len(task.Template) == 0 {
@@ -89,7 +91,7 @@ func (task *RegisterObjTask) validate(params map[string]interface{}) error {
 
 	tplData, err := os.ReadFile(task.Template)
 	if err != nil {
-		return fmt.Errorf("%s: failed to read %s: %v", task.ID(), task.Template, err)
+		return fmt.Errorf("%s: failed to read %s: %w", task.ID(), task.Template, err)
 	}
 
 	tplStr := string(tplData)
@@ -113,7 +115,7 @@ func (task *RegisterObjTask) validate(params map[string]interface{}) error {
 			}
 		}
 		if err := scanner.Err(); err != nil {
-			return fmt.Errorf("%s: failed to process template %s: %v", task.ID(), task.Template, err)
+			return fmt.Errorf("%s: failed to process template %s: %w", task.ID(), task.Template, err)
 		}
 		if len(ver) == 0 {
 			return fmt.Errorf("%s: failed to fetch 'apiVersion' from template %s", task.ID(), task.Template)
@@ -128,14 +130,14 @@ func (task *RegisterObjTask) validate(params map[string]interface{}) error {
 
 		objTpl, err := template.New(gvk.String()).Parse(block)
 		if err != nil {
-			return fmt.Errorf("%s: failed to parse template %s: %v", task.ID(), task.Template, err)
+			return fmt.Errorf("%s: failed to parse template %s: %w", task.ID(), task.Template, err)
 		}
 		task.objTpl = append(task.objTpl, objTpl)
 	}
 
 	if len(task.PodNameFormat) != 0 {
 		if task.podNameTpl, err = template.New("podname").Parse(task.PodNameFormat); err != nil {
-			return fmt.Errorf("%s: failed to parse podname template: %v", task.ID(), err)
+			return fmt.Errorf("%s: failed to parse podname template: %w", task.ID(), err)
 		}
 	}
 
@@ -144,7 +146,7 @@ func (task *RegisterObjTask) validate(params map[string]interface{}) error {
 			return fmt.Errorf("%s: must define podNameFormat with podCount", task.ID())
 		}
 		if task.podCountTpl, err = template.New("podcount").Parse(task.PodCount); err != nil {
-			return fmt.Errorf("%s: failed to parse podcount template: %v", task.ID(), err)
+			return fmt.Errorf("%s: failed to parse podcount template: %w", task.ID(), err)
 		}
 	} else if task.podNameTpl != nil {
 		return fmt.Errorf("%s: must define podCount with podNameFormat", task.ID())
@@ -154,10 +156,10 @@ func (task *RegisterObjTask) validate(params map[string]interface{}) error {
 }
 
 // Exec implements Runnable interface
-func (task *RegisterObjTask) Exec(ctx context.Context) error {
+func (task *RegisterObjTask) Exec(_ context.Context) error {
 	groupResources, err := restmapper.GetAPIGroupResources(task.client)
 	if err != nil {
-		return fmt.Errorf("%s: failed to retrieve API resources: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to retrieve API resources: %w", task.ID(), err)
 	}
 	mapper := restmapper.NewDiscoveryRESTMapper(groupResources)
 
@@ -166,7 +168,7 @@ func (task *RegisterObjTask) Exec(ctx context.Context) error {
 		// Map the template's exact group and version, including built-in kinds.
 		mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
 		if err != nil {
-			return fmt.Errorf("%s: failed to find resource for %s: %v", task.ID(), gvk.String(), err)
+			return fmt.Errorf("%s: failed to find resource for %s: %w", task.ID(), gvk.String(), err)
 		}
 		task.gvr = append(task.gvr, mapping.Resource)
 	}

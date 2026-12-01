@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+// Command knavigator runs workflows against a Kubernetes cluster, from files or as an HTTP
+// server, and records or aggregates the results of benchmark runs.
 package main
 
 import (
@@ -270,7 +272,7 @@ func workflowsOf(workflows []*config.Workflow) []results.Workflow {
 			if t.Type != engine.TaskRegisterObj || !ok {
 				continue
 			}
-			if data, err := os.ReadFile(path); err == nil {
+			if data, err := os.ReadFile(path); err == nil { // #nosec G304 -- a RegisterObj template that the user's own workflow names
 				templates[path] = config.Digest(data)
 			}
 		}
@@ -327,7 +329,7 @@ func aggregate(w io.Writer, pattern, baseline string) error {
 func resultDirs(pattern string) ([]string, error) {
 	matches, err := filepath.Glob(pattern)
 	if err != nil {
-		return nil, fmt.Errorf("%q: %v", pattern, err)
+		return nil, fmt.Errorf("%q: %w", pattern, err)
 	}
 	// Skip files such as run logs that sit next to the result directories.
 	var dirs []string

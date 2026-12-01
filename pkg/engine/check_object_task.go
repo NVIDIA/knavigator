@@ -164,7 +164,7 @@ func (task *CheckObjTask) checkState(ctx context.Context, name string, info *Obj
 	gvr := info.GVR[task.Index]
 	cr, err := task.client.Resource(gvr).Namespace(info.Namespace).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
-		return fmt.Errorf("%s: failed to get %s %s: %v", task.ID(), gvr.Resource, name, err)
+		return fmt.Errorf("%s: failed to get %s %s: %w", task.ID(), gvr.Resource, name, err)
 	}
 	if !utils.IsSubset(cr.Object, task.State) {
 		return fmt.Errorf("%s: state mismatch in %s %s", task.ID(), gvr.Resource, name)

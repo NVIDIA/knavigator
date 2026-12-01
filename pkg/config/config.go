@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+// Package config parses workflow files into tasks and holds the Kubernetes client settings.
 package config
 
 import (
@@ -29,6 +30,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// KubeConfig selects the kubeconfig file and context and sets the client's API rate limits.
 type KubeConfig struct {
 	KubeConfigPath string
 	KubeCtx        string
@@ -36,6 +38,7 @@ type KubeConfig struct {
 	Burst          int
 }
 
+// Workflow is a named list of tasks that the engine runs in order.
 type Workflow struct {
 	Name        string  `yaml:"name"`
 	Description string  `yaml:"description,omitempty"`
@@ -47,6 +50,8 @@ type Workflow struct {
 	Digest string `yaml:"-"`
 }
 
+// Task is one workflow step: an ID that later tasks can refer to, a type that selects the engine
+// task, and the parameters for that type.
 type Task struct {
 	ID          string                 `yaml:"id"`
 	Type        string                 `yaml:"type"`

@@ -33,6 +33,9 @@ type resourceList struct {
 	limits   corev1.ResourceList
 }
 
+// ReportResourceUsage sets the gauges for every node and each listed resource from the pods in
+// namespace, or in all namespaces when it is empty. On an API error it logs and returns, leaving
+// the gauges as they were.
 func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, namespace string, resources, nodeLabels []string) {
 	start := time.Now()
 	nodeResources, err := getNodeResourceMap(ctx, client, namespace)
@@ -97,7 +100,7 @@ func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, name
 func getNodeResourceMap(ctx context.Context, kubeClient *kubernetes.Clientset, namespace string) (map[string]*resourceList, error) {
 	pods, err := kubeClient.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("failed to list the pods: %v", err)
+		return nil, fmt.Errorf("failed to list the pods: %w", err)
 	}
 	log.V(4).Infof("Found %d pods in %q namespace", len(pods.Items), namespace)
 

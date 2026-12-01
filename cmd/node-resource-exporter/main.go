@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+// Command node-resource-exporter serves per-node resource requests, limits and occupancy as
+// Prometheus metrics.
 package main
 
 import (

@@ -31,7 +31,7 @@ func TestNewDeleteObjTask(t *testing.T) {
 		name       string
 		params     map[string]interface{}
 		simClients bool
-		refTaskId  string
+		refTaskID  string
 		err        string
 		task       *DeleteObjTask
 	}{
@@ -60,7 +60,7 @@ func TestNewDeleteObjTask(t *testing.T) {
 				"refTaskId": 1,
 			},
 			simClients: true,
-			refTaskId:  "1",
+			refTaskID:  "1",
 			task: &DeleteObjTask{
 				BaseTask: BaseTask{
 					taskType: TaskDeleteObj,
@@ -78,8 +78,8 @@ func TestNewDeleteObjTask(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			eng, err := New(nil, nil, tc.simClients)
 			require.NoError(t, err)
-			if len(tc.refTaskId) != 0 {
-				eng.objInfoMap[tc.refTaskId] = nil
+			if len(tc.refTaskID) != 0 {
+				eng.objInfoMap[tc.refTaskID] = nil
 			}
 
 			task, err := eng.GetTask(&config.Task{

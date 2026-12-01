@@ -92,7 +92,7 @@ func preemptionEvents(events []Event) int {
 
 func writeEvents(path string, events []Event) error {
 	sort.SliceStable(events, func(i, j int) bool { return events[i].Time.Before(events[j].Time) })
-	f, err := os.Create(path)
+	f, err := os.Create(path) // #nosec G304 -- events.csv in the -results directory the user chose
 	if err != nil {
 		return err
 	}

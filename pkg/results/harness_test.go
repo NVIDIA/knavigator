@@ -78,7 +78,7 @@ func setRestarts(t *testing.T, client *fake.Clientset, namespace, name string, r
 // readHarness returns the raw fields of the harness object in results.json.
 func readHarness(t *testing.T, dir string) map[string]json.RawMessage {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(dir, "results.json"))
+	data, err := os.ReadFile(filepath.Join(dir, "results.json")) // #nosec G304 -- results.json the recorder wrote under t.TempDir()
 	require.NoError(t, err)
 	var out struct {
 		Harness map[string]json.RawMessage `json:"harness"`
@@ -166,7 +166,7 @@ func captureLog(t *testing.T) *syncBuffer {
 
 func readSummary(t *testing.T, dir string) Summary {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(dir, "results.json"))
+	data, err := os.ReadFile(filepath.Join(dir, "results.json")) // #nosec G304 -- results.json the recorder wrote under t.TempDir()
 	require.NoError(t, err)
 	var s Summary
 	require.NoError(t, json.Unmarshal(data, &s))

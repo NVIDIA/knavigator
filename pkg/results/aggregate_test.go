@@ -72,13 +72,13 @@ func TestAggregate(t *testing.T) {
 	log.Flush()
 	require.NotContains(t, buf.String(), "different traces", "both runs replayed one trace")
 
-	require.NoError(t, os.WriteFile(filepath.Join(dirs[1], "results.json"), []byte(`{"trace_digest": "08c1e5b7aa20", "pods": 4}`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dirs[1], "results.json"), []byte(`{"trace_digest": "08c1e5b7aa20", "pods": 4}`), 0o600))
 	_, err = Aggregate(dirs)
 	require.NoError(t, err)
 	log.Flush()
 	require.Contains(t, buf.String(), "the runs replayed 2 different traces (08c1e5b7aa20, 3f2a9c41d07e)")
 
-	require.NoError(t, os.WriteFile(filepath.Join(dirs[1], "results.json"), []byte(`{"pods": 4}`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dirs[1], "results.json"), []byte(`{"pods": 4}`), 0o600))
 	_, err = Aggregate(dirs)
 	require.NoError(t, err)
 	log.Flush()
@@ -128,7 +128,7 @@ func writeRuns(t *testing.T, runs ...string) []string {
 	var dirs []string
 	for _, r := range runs {
 		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "results.json"), []byte(r), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "results.json"), []byte(r), 0o600))
 		dirs = append(dirs, dir)
 	}
 	return dirs
@@ -260,7 +260,7 @@ func TestCompare(t *testing.T) {
 	_, err = Compare(writeRuns(t, a...), []string{t.TempDir()})
 	require.ErrorIs(t, err, os.ErrNotExist)
 	notFile := t.TempDir()
-	require.NoError(t, os.Mkdir(filepath.Join(notFile, "results.json"), 0o755))
+	require.NoError(t, os.Mkdir(filepath.Join(notFile, "results.json"), 0o750))
 	_, err = Compare(writeRuns(t, a...), []string{notFile})
 	require.ErrorContains(t, err, "is a directory")
 	bad := writeRuns(t, `{"makespan_sec":`)

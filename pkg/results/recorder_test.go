@@ -64,7 +64,7 @@ func TestFinishStopsWhenStalled(t *testing.T) {
 
 	require.EqualError(t, err, "run stalled: 0/1 jobs started")
 	require.Less(t, time.Since(start), 10*time.Second)
-	data, err := os.ReadFile(filepath.Join(dir, "results.json"))
+	data, err := os.ReadFile(filepath.Join(dir, "results.json")) // #nosec G304 -- results.json the recorder wrote under t.TempDir()
 	require.NoError(t, err)
 	var s Summary
 	require.NoError(t, json.Unmarshal(data, &s))
@@ -100,7 +100,7 @@ func TestFinishReportsFragmentation(t *testing.T) {
 	dir := t.TempDir()
 	require.EqualError(t, rec.Finish(context.Background(), dir, 200*time.Millisecond, jobs, 1, 0, DefaultBSLDFloor),
 		"run did not drain: 1/1 jobs started")
-	data, err := os.ReadFile(filepath.Join(dir, "results.json"))
+	data, err := os.ReadFile(filepath.Join(dir, "results.json")) // #nosec G304 -- results.json the recorder wrote under t.TempDir()
 	require.NoError(t, err)
 	var s Summary
 	require.NoError(t, json.Unmarshal(data, &s))

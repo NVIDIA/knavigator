@@ -106,7 +106,7 @@ func Compare(dirs, baseline []string) (map[string]Spread, error) {
 	for i, bf := range b.files {
 		for _, rf := range r.files {
 			if os.SameFile(rf, bf) {
-				return nil, fmt.Errorf("%s is both a run and a baseline run", baseline[i])
+				return nil, fmt.Errorf("%s is both a run and a baseline run", baseline[i]) // #nosec G602 -- readRuns returns one file per directory, so i < len(baseline)
 			}
 		}
 	}
@@ -158,7 +158,7 @@ func readRuns(dirs []string) (runSet, error) {
 			return runSet{}, err
 		}
 		r.files = append(r.files, info)
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) // #nosec G304 -- results.json in a run directory the user passed to -aggregate
 		if err != nil {
 			return runSet{}, err
 		}
@@ -258,7 +258,7 @@ func difference(a, b []float64) *Difference {
 	}
 	ci := [2]float64{d.Diff, d.Diff}
 	if !exact {
-		rng := rand.New(rand.NewPCG(bootstrapSeed, 0))
+		rng := rand.New(rand.NewPCG(bootstrapSeed, 0)) // #nosec G404 -- fixed-seed bootstrap so the interval is reproducible; not a security use
 		diffs := make([]float64, bootstrapResamples)
 		for i := range diffs {
 			diffs[i] = resampledMean(rng, a) - resampledMean(rng, b)
@@ -282,7 +282,7 @@ func constant(v []float64) bool {
 // bootstrapMean resamples v with replacement and returns the middle 95% of the resampled means,
 // cutting the same count from each tail.
 func bootstrapMean(v []float64) [2]float64 {
-	rng := rand.New(rand.NewPCG(bootstrapSeed, 0))
+	rng := rand.New(rand.NewPCG(bootstrapSeed, 0)) // #nosec G404 -- fixed-seed bootstrap so the interval is reproducible; not a security use
 	means := make([]float64, bootstrapResamples)
 	for i := range means {
 		means[i] = resampledMean(rng, v)

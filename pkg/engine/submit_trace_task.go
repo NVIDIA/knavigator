@@ -139,10 +139,10 @@ func newSubmitTraceTask(client *dynamic.DynamicClient, accessor ObjInfoAccessor,
 func (task *SubmitTraceTask) validate(params map[string]interface{}) error {
 	data, err := yaml.Marshal(params)
 	if err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 	if err = yaml.Unmarshal(data, &task.submitTraceTaskParams); err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 
 	if len(task.RefTaskID) == 0 {
@@ -162,7 +162,7 @@ func (task *SubmitTraceTask) validate(params map[string]interface{}) error {
 		return fmt.Errorf("%s: specify either classes or file, not both", task.ID())
 	case len(task.File) != 0:
 		if task.trace, err = readTrace(task.File); err != nil {
-			return fmt.Errorf("%s: %v", task.ID(), err)
+			return fmt.Errorf("%s: %w", task.ID(), err)
 		}
 		return nil
 	case len(task.Classes) == 0:
@@ -192,7 +192,7 @@ func (task *SubmitTraceTask) validate(params map[string]interface{}) error {
 func generateTrace(classes []traceClass, seed uint64) []traceJob {
 	var jobs []traceJob
 	for i, c := range classes {
-		rng := rand.New(rand.NewPCG(seed, uint64(i)))
+		rng := rand.New(rand.NewPCG(seed, uint64(i))) // #nosec G404 -- seeded so a synthetic trace is reproducible; not a security use
 		now := c.Start
 		for k := range c.Jobs {
 			if c.Regular {
@@ -245,16 +245,16 @@ var traceColumns = []string{"job_id", "account", "submit_time", "duration", "gpu
 // readTrace reads jobs from a CSV trace, orders them by submit time with file order for ties, and
 // shifts the times so the first job arrives at 0.
 func readTrace(path string) ([]traceJob, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- the trace file that the user's own workflow names
 	if err != nil {
-		return nil, fmt.Errorf("failed to open trace: %v", err)
+		return nil, fmt.Errorf("failed to open trace: %w", err)
 	}
 	defer f.Close() //nolint:errcheck
 
 	r := csv.NewReader(f)
 	header, err := r.Read()
 	if err != nil {
-		return nil, fmt.Errorf("%s: failed to read header: %v", path, err)
+		return nil, fmt.Errorf("%s: failed to read header: %w", path, err)
 	}
 	header[0] = strings.TrimPrefix(header[0], "\ufeff")
 	if !slices.Equal(header, traceColumns) {
@@ -269,12 +269,12 @@ func readTrace(path string) ([]traceJob, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%s: %v", path, err)
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		line, _ := r.FieldPos(0)
 		job, err := parseTraceJob(record)
 		if err != nil {
-			return nil, fmt.Errorf("%s: line %d: %v", path, line, err)
+			return nil, fmt.Errorf("%s: line %d: %w", path, line, err)
 		}
 		if prev, ok := lines[job.ID]; ok {
 			return nil, fmt.Errorf("%s: line %d: job_id %d is already used on line %d", path, line, job.ID, prev)

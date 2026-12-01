@@ -104,7 +104,7 @@ func TestValidate(t *testing.T) {
 	}{
 		{
 			name:   "valid",
-			modify: func(e *Event) {},
+			modify: func(_ *Event) {},
 		},
 		{
 			name:   "api_time with second precision",
@@ -373,14 +373,14 @@ func TestReadFile(t *testing.T) {
 	dir := t.TempDir()
 
 	good := filepath.Join(dir, "good.jsonl")
-	require.NoError(t, os.WriteFile(good, []byte(line1+"\n"+seq2()+"\n"), 0o644))
+	require.NoError(t, os.WriteFile(good, []byte(line1+"\n"+seq2()+"\n"), 0o600))
 	got, err := ReadFile(good)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	require.Equal(t, int64(2), got[1].Seq)
 
 	bad := filepath.Join(dir, "bad.jsonl")
-	require.NoError(t, os.WriteFile(bad, []byte(line1+"\n"+line1+"\n"), 0o644))
+	require.NoError(t, os.WriteFile(bad, []byte(line1+"\n"+line1+"\n"), 0o600))
 	_, err = ReadFile(bad)
 	require.EqualError(t, err, bad+": line 2: seq 1, want 2")
 

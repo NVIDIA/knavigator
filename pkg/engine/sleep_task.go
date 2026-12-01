@@ -27,6 +27,7 @@ import (
 	"github.com/NVIDIA/knavigator/pkg/config"
 )
 
+// SleepTask holds the workflow for the given timeout, divided by the -speedup factor.
 type SleepTask struct {
 	BaseTask
 
@@ -56,10 +57,10 @@ func newSleepTask(cfg *config.Task) (*SleepTask, error) {
 func (task *SleepTask) validate(params map[string]interface{}) error {
 	data, err := yaml.Marshal(params)
 	if err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 	if err = yaml.Unmarshal(data, &task.sleepTaskParams); err != nil {
-		return fmt.Errorf("%s: failed to parse parameters: %v", task.ID(), err)
+		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 
 	if task.Timeout == 0 {
