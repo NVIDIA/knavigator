@@ -4,8 +4,8 @@ metadata:
   name: {{ include "node-resource-exporter.serviceAccountName" . }}
 rules:
 - apiGroups: [""]
-  resources: ["*"]
-  verbs: [get,list,watch]
+  resources: ["nodes","pods"]
+  verbs: [list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
