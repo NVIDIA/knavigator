@@ -393,6 +393,9 @@ func validate(args *Args) error {
 		return fmt.Errorf("'speedup' requires 'workflow'")
 	}
 
+	if args.reportEvery < 0 {
+		return fmt.Errorf("'results.report-interval' must not be negative")
+	}
 	if args.reportEvery > 0 && len(args.results) == 0 {
 		return fmt.Errorf("'results.report-interval' requires 'results'")
 	}

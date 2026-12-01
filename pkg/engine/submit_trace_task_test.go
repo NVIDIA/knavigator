@@ -424,6 +424,21 @@ func TestValidateLoadErrors(t *testing.T) {
 		"negative arrival stddev": func(c *traceClass) {
 			c.Arrival.Shape, c.Arrival.Duration, c.Arrival.Stddev = "gaussian", 600, -1
 		},
+		"sigma without lognormal": func(c *traceClass) {
+			c.AccountSet.Count = 2
+			c.AccountSet.Distribution.Type, c.AccountSet.Distribution.Sigma = "gaussian", 1
+		},
+		"stddev without gaussian": func(c *traceClass) {
+			c.AccountSet.Count = 2
+			c.AccountSet.Distribution.Type, c.AccountSet.Distribution.Sigma = "lognormal", 1
+			c.AccountSet.Distribution.Stddev = 1
+		},
+		"mean with the default uniform": func(c *traceClass) {
+			c.AccountSet.Count, c.AccountSet.Distribution.Mean = 2, 1
+		},
+		"arrival stddev with uniform shape": func(c *traceClass) {
+			c.Arrival.Shape, c.Arrival.Duration, c.Arrival.Stddev = "uniform", 600, 60
+		},
 		"weights that all underflow": func(c *traceClass) {
 			c.AccountSet.Count = 2
 			c.AccountSet.Distribution.Type, c.AccountSet.Distribution.Stddev = "gaussian", 0.01
@@ -504,4 +519,29 @@ func TestSubmitTraceContinuous(t *testing.T) {
 	defer cancel()
 	require.ErrorIs(t, task.Exec(ctx), ErrStopped)
 	require.Equal(t, map[string]bool{"a-1": true, "a-2": true, "a-3": true}, accounts)
+}
+
+func TestSubmitTraceHungCreateTimesOut(t *testing.T) {
+	defer func(d time.Duration) { createTimeout = d }(createTimeout)
+	createTimeout = 100 * time.Millisecond
+
+	task := &SubmitTraceTask{BaseTask: BaseTask{taskType: TaskSubmitTrace, taskID: "trace"}}
+	require.NoError(t, task.validate(map[string]interface{}{
+		"refTaskId": "job",
+		"speedup":   100,
+		"classes": []interface{}{map[string]interface{}{
+			"name": "steady", "jobs": -1, "arrivalInterval": 1, "gpus": []int{1}, "runtime": map[string]interface{}{"max": 10},
+		}},
+	}))
+	// A hung API server answers only when the request's context ends.
+	task.submitJob = func(ctx context.Context, _ int, _ map[string]interface{}) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	require.ErrorIs(t, task.Exec(ctx), context.DeadlineExceeded)
+	require.Less(t, time.Since(start), 5*time.Second, "Ctrl+C returns once the in-flight Creates time out")
 }

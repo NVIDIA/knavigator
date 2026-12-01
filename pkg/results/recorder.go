@@ -59,6 +59,7 @@ type Recorder struct {
 	client kubernetes.Interface
 	start  time.Time
 	stop   chan struct{}
+	halted sync.Once
 	mutex  sync.Mutex
 	pods   map[types.UID]*Pod
 	pusher *Pusher
@@ -183,7 +184,7 @@ func Start(ctx context.Context, client kubernetes.Interface, opts HarnessOptions
 		synced = append(synced, inf.HasSynced)
 	}
 	if !cache.WaitForCacheSync(ctx.Done(), synced...) {
-		close(r.stop)
+		r.halt()
 		return nil, fmt.Errorf("informers failed to sync")
 	}
 	r.watch.synced.Store(true)
@@ -266,7 +267,7 @@ func (r *Recorder) ReportEvery(ctx context.Context, dir string, interval time.Du
 			_ = os.Remove(f)
 		}
 	}
-	// Reports continue while a stopped run drains, after ctx is canceled; Finish ends them.
+	// Reports continue while a stopped run drains, after ctx is canceled; Finish or Abort ends them.
 	ctx = context.WithoutCancel(ctx)
 	go func() {
 		for n := 1; ; n++ {
@@ -286,9 +287,19 @@ func (r *Recorder) ReportEvery(ctx context.Context, dir string, interval time.Du
 	}()
 }
 
+// halt stops the informers and partial reports once, whichever of Finish and Abort comes first.
+func (r *Recorder) halt() {
+	r.halted.Do(func() {
+		if r.stop != nil {
+			close(r.stop)
+		}
+	})
+}
+
 // Abort closes events.jsonl and marks a run that ended early as aborted, so dashboards do not show
 // its last numbers as live. The run's context may already be canceled, so the push gets its own.
 func (r *Recorder) Abort() {
+	r.halt()
 	if err := r.eventLog.close(); err != nil {
 		log.Warningf("Results: %v", err)
 	}
@@ -497,7 +508,7 @@ func idle(pods []Pod, jobs []Job) bool {
 // so far. A run that fails its checks writes all four, then returns the failure, together with any
 // error of events.jsonl.
 func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration, jobs []Job, speedup float64, stall, bsldFloor time.Duration) error {
-	defer close(r.stop)
+	defer r.halt()
 	if r.pusher != nil {
 		defer r.pusher.Stop()
 	}

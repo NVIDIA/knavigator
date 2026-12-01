@@ -150,6 +150,9 @@ type traceJob struct {
 // ended as intended and still owes its results.
 var ErrStopped = errors.New("submission stopped")
 
+// createTimeout bounds each job Create, which runs on a context that a stop does not cancel.
+var createTimeout = time.Minute
+
 func newSubmitTraceTask(client *dynamic.DynamicClient, accessor ObjInfoAccessor, cfg *config.Task) (*SubmitTraceTask, error) {
 	if client == nil {
 		return nil, fmt.Errorf("%s/%s: DynamicClient is not set", cfg.Type, cfg.ID)
@@ -250,14 +253,21 @@ func (c traceClass) validateLoad() error {
 		if c.continuous() && set.MinJobs > 0 {
 			return fmt.Errorf("accountSet minJobs needs a fixed number of jobs")
 		}
-		switch t := set.Distribution.Type; t {
-		case "", "uniform", "gaussian":
-		case "lognormal":
-			if set.Distribution.Sigma <= 0 {
-				return fmt.Errorf("lognormal distribution needs a positive sigma")
-			}
+		d := set.Distribution
+		switch t := d.Type; t {
+		case "", "uniform", "gaussian", "lognormal":
 		default:
 			return fmt.Errorf("unknown distribution %q", t)
+		}
+		if d.Type == "lognormal" {
+			if d.Sigma <= 0 {
+				return fmt.Errorf("lognormal distribution needs a positive sigma")
+			}
+		} else if d.Mu != 0 || d.Sigma != 0 {
+			return fmt.Errorf("accountSet mu and sigma need the lognormal distribution")
+		}
+		if d.Type != "gaussian" && (d.Mean != 0 || d.Stddev != 0) {
+			return fmt.Errorf("accountSet mean and stddev need the gaussian distribution")
 		}
 		if set.Distribution.Stddev < 0 {
 			return fmt.Errorf("accountSet stddev must not be negative")
@@ -285,6 +295,9 @@ func (c traceClass) validateLoad() error {
 	}
 	if arr.Duration <= 0 {
 		return fmt.Errorf("arrival needs a positive duration")
+	}
+	if arr.Shape == "uniform" && (arr.Mean != nil || arr.Stddev != 0) {
+		return fmt.Errorf("arrival mean and stddev need the gaussian shape")
 	}
 	if arr.Stddev < 0 {
 		return fmt.Errorf("arrival stddev must not be negative")
@@ -646,7 +659,10 @@ func (task *SubmitTraceTask) Exec(ctx context.Context) error {
 		go func(id int, params map[string]interface{}) {
 			defer wg.Done()
 			// A canceled Create may still land on the server unrecorded, where Reset cannot delete it.
-			if err := task.submitJob(context.WithoutCancel(subCtx), id, params); err != nil {
+			// The timeout keeps a hung API server from blocking the stop and cleanup.
+			cctx, ccancel := context.WithTimeout(context.WithoutCancel(subCtx), createTimeout)
+			defer ccancel()
+			if err := task.submitJob(cctx, id, params); err != nil {
 				once.Do(func() { firstErr = err; cancel() })
 			}
 		}(job.ID, params)

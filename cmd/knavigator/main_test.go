@@ -18,6 +18,8 @@
 package main
 
 import (
+	"time"
+
 	"bytes"
 	"encoding/json"
 	"math"
@@ -204,4 +206,11 @@ func TestValidateSpeedup(t *testing.T) {
 	for _, bad := range []float64{0.5, math.NaN(), math.Inf(1)} {
 		require.EqualError(t, validate(&Args{workflow: "w.yml", speedup: bad}), "'speedup' must be a finite number, at least 1")
 	}
+}
+
+func TestValidateReportInterval(t *testing.T) {
+	args := &Args{workflow: "w.yml", speedup: 1, results: "out", reportEvery: -time.Minute}
+	require.EqualError(t, validate(args), "'results.report-interval' must not be negative")
+	args.reportEvery = time.Minute
+	require.NoError(t, validate(args))
 }
