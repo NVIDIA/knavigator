@@ -73,7 +73,8 @@ func startWithExpiredWatch(t *testing.T, resource string) expiredWatch {
 		}()
 		return true, fw, nil
 	})
-	rec, err := Start(context.Background(), client, HarnessOptions{})
+	// Dir makes Start watch Jobs too, for events.jsonl.
+	rec, err := Start(context.Background(), client, HarnessOptions{Dir: t.TempDir()})
 	require.NoError(t, err)
 	lists.Store(0)
 	var once atomic.Bool
@@ -85,10 +86,10 @@ func startWithExpiredWatch(t *testing.T, resource string) expiredWatch {
 		}}
 }
 
-// Once Start has returned, a pod or event watch that ends with 410 Expired makes the real client-go
+// Once Start has returned, a pod, event or Job watch that ends with 410 Expired makes the real client-go
 // reflector relist without calling the watch error handler, and the recorder counts exactly 1.
 func TestWatchErrorsCountARelistAfterAnExpiredWatch(t *testing.T) {
-	for _, resource := range []string{"pods", "events"} {
+	for _, resource := range []string{"pods", "events", "jobs"} {
 		t.Run(resource, func(t *testing.T) {
 			w := startWithExpiredWatch(t, resource)
 			defer close(w.rec.stop)
@@ -153,7 +154,7 @@ func TestFinishReportsWatchErrors(t *testing.T) {
 	readJSON(t, filepath.Join(dir, "manifest.json"), &m)
 	require.Equal(t, 1, m.Profiles[UnknownProfile].WatchErrors)
 	log.Flush()
-	require.Contains(t, buf.String(), "the pod or event watch failed or relisted 1 times")
+	require.Contains(t, buf.String(), "the pod, event or Job watch failed or relisted 1 times")
 }
 
 // A server that serves watch-list relists with a watch that asks for the initial events again. The

@@ -114,8 +114,7 @@ jobs:
           queries: security-extended
 
       # Build every cmd/ target, as the build job in go.yml does. Every package
-      # under pkg/ is reached from these entry points except pkg/eventlog,
-      # which no command imports yet, so it is not analyzed. The -a flag in
+      # under pkg/ is reached from these entry points. The -a flag in
       # make build recompiles the standard library for each target; that only
       # costs build time under the CodeQL tracer, it does not change what gets
       # extracted.

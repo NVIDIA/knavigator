@@ -29,7 +29,7 @@ import (
 	"k8s.io/client-go/util/watchlist"
 )
 
-// watchErrors counts the moments the recorder may have missed a pod or event change, for
+// watchErrors counts the moments the recorder may have missed a pod, event or Job change, for
 // watch_errors in manifest.json: every call of an informer's watch error handler, and every relist,
 // after Start's first sync. client-go relists after a 410 Expired watch without calling the watch
 // error handler, so the ListerWatcher under each informer is the only place that sees every relist.

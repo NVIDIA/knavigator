@@ -161,6 +161,7 @@ func mainInternal() error {
 		opts := results.HarnessOptions{
 			RestartNamespaces: splitList(args.restartNS),
 			AllowLeftovers:    args.leftovers,
+			Dir:               args.results,
 		}
 		if rec, err = results.Start(ctx, client, opts); err != nil {
 			return err

@@ -38,13 +38,17 @@ import (
 // kube-proxy and coredns, can restart without invalidating a scheduling measurement.
 const controlPlaneSelector = "tier=control-plane"
 
-// HarnessOptions configures the checks Start runs on the cluster under the run.
+// HarnessOptions configures Start: the checks it runs on the cluster under the run, and where it
+// writes events.jsonl.
 type HarnessOptions struct {
 	// RestartNamespaces are watched for container restarts, besides the control-plane pods.
 	RestartNamespaces []string
 	// AllowLeftovers lets the run start while GPU pods from before it are active. The GPUs of those
 	// bound to a node are subtracted from capacity, as if they were held for the whole run.
 	AllowLeftovers bool
+	// Dir is the results directory, the one given to Finish. Start creates events.jsonl in it; when
+	// Dir is empty, no events.jsonl is written.
+	Dir string
 }
 
 // Harness reports on the cluster under the run, so a run whose measurement cannot be trusted fails.
