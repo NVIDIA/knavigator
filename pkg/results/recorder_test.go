@@ -248,3 +248,37 @@ func TestPodGPUsCountsDRARequests(t *testing.T) {
 		}}})
 	require.Equal(t, 10.0, podGPUs(pod))
 }
+
+func TestReportEveryWritesPartialFiles(t *testing.T) {
+	client := fake.NewSimpleClientset()
+	rec, err := Start(context.Background(), client, HarnessOptions{})
+	require.NoError(t, err)
+	defer rec.halt()
+
+	dir := t.TempDir()
+	rec.ReportEvery(context.Background(), dir, 50*time.Millisecond, func() []Job { return nil }, 1)
+	require.Eventually(t, func() bool {
+		_, err := os.Stat(filepath.Join(dir, "partial-002.json"))
+		return err == nil
+	}, 5*time.Second, 20*time.Millisecond)
+}
+
+func TestAbortStopsPartialReports(t *testing.T) {
+	rec, err := Start(context.Background(), fake.NewSimpleClientset(), HarnessOptions{})
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	rec.ReportEvery(context.Background(), dir, 50*time.Millisecond, func() []Job { return nil }, 1)
+	require.Eventually(t, func() bool {
+		_, err := os.Stat(filepath.Join(dir, "partial-001.json"))
+		return err == nil
+	}, 5*time.Second, 20*time.Millisecond)
+
+	rec.Abort()
+	rec.Abort()                        // Abort after Abort, or after Finish, must not close the channel twice.
+	time.Sleep(100 * time.Millisecond) // a report already under way may still land
+	before, _ := filepath.Glob(filepath.Join(dir, "partial-*.json"))
+	time.Sleep(300 * time.Millisecond)
+	after, _ := filepath.Glob(filepath.Join(dir, "partial-*.json"))
+	require.Equal(t, before, after, "no partial reports after Abort")
+}

@@ -116,7 +116,7 @@ func TestWatchErrorsSkipAFailureBeforeTheFirstSync(t *testing.T) {
 	})
 	rec, err := Start(context.Background(), client, HarnessOptions{})
 	require.NoError(t, err)
-	defer close(rec.stop)
+	defer rec.halt()
 
 	require.True(t, failed.Load(), "the first sync saw the failure")
 	require.Zero(t, rec.watch.count())

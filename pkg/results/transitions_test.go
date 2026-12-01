@@ -346,7 +346,7 @@ func TestEventLogSkipsObjectsFromBeforeTheRun(t *testing.T) {
 	oldJob := suiteJob()
 	oldJob.Name, oldJob.UID, oldJob.CreationTimestamp = "old", "uid-old-job", before
 	rec, client, dir := startEventLog(t, oldPod, oldJob)
-	defer close(rec.stop)
+	defer rec.halt()
 	ctx := context.Background()
 
 	pods := client.CoreV1().Pods(oldPod.Namespace)
@@ -380,7 +380,7 @@ func TestStartReplacesAnEarlierRun(t *testing.T) {
 
 	rec, err := Start(context.Background(), fake.NewSimpleClientset(), HarnessOptions{Dir: dir})
 	require.NoError(t, err)
-	defer close(rec.stop)
+	defer rec.halt()
 	defer rec.Abort()
 
 	require.NoFileExists(t, filepath.Join(dir, "manifest.json"))
@@ -404,7 +404,7 @@ func TestStartFailsWhenTheEventLogCannotBeCreated(t *testing.T) {
 // later changes do not reach it.
 func TestAbortClosesTheEventLog(t *testing.T) {
 	rec, client, dir := startEventLog(t)
-	defer close(rec.stop)
+	defer rec.halt()
 	pods := client.CoreV1().Pods("scs-gang")
 	_, err := pods.Create(context.Background(), suitePod(), metav1.CreateOptions{})
 	require.NoError(t, err)

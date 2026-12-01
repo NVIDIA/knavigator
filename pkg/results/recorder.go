@@ -59,6 +59,7 @@ type Recorder struct {
 	client kubernetes.Interface
 	start  time.Time
 	stop   chan struct{}
+	halted sync.Once
 	mutex  sync.Mutex
 	pods   map[types.UID]*Pod
 	pusher *Pusher
@@ -183,7 +184,7 @@ func Start(ctx context.Context, client kubernetes.Interface, opts HarnessOptions
 		synced = append(synced, inf.HasSynced)
 	}
 	if !cache.WaitForCacheSync(ctx.Done(), synced...) {
-		close(r.stop)
+		r.halt()
 		return nil, fmt.Errorf("informers failed to sync")
 	}
 	r.watch.synced.Store(true)
@@ -230,28 +231,75 @@ func (r *Recorder) watchTransitions(client kubernetes.Interface, podInformer cac
 func (r *Recorder) PushTo(ctx context.Context, url, run string, interval time.Duration, jobs func() []Job, speedup float64) {
 	r.pusher = NewPusher(url, run)
 	r.pusher.SetSpeedup(speedup)
+	// Pushes continue while a stopped run drains, after ctx is canceled.
+	ctx = context.WithoutCancel(ctx)
 	r.pusher.Start(r.snapshot, func(pods []Pod) (Summary, error) {
-		list, err := r.listNodes(ctx)
-		if err != nil {
-			return Summary{}, err
-		}
-		nodes, racks, capacity, maxNode := r.gpuCapacity(list)
-		held, _ := r.heldGPUs(nodes)
-		floor := DefaultBSLDFloor
-		if speedup > 1 {
-			floor = time.Duration(float64(floor) / speedup)
-		}
-		s := Summarize(pods, r.onServerClock(jobs()), capacity, latest(r.now(), lastRecorded(pods)), Options{MaxNodeGPUs: maxNode, NodeGPUs: nodes, NodeHeldGPUs: held, NodeRacks: racks, BSLDFloor: floor, Speedup: speedup})
-		if speedup > 1 {
-			s.ScaleTime(speedup)
-		}
-		return s, nil
+		return r.partial(ctx, pods, jobs(), speedup)
 	}, interval)
+}
+
+// partial summarizes the run so far, in simulated time.
+func (r *Recorder) partial(ctx context.Context, pods []Pod, jobs []Job, speedup float64) (Summary, error) {
+	list, err := r.listNodes(ctx)
+	if err != nil {
+		return Summary{}, err
+	}
+	nodes, racks, capacity, maxNode := r.gpuCapacity(list)
+	held, _ := r.heldGPUs(nodes)
+	floor := DefaultBSLDFloor
+	if speedup > 1 {
+		floor = time.Duration(float64(floor) / speedup)
+	}
+	s := Summarize(pods, r.onServerClock(jobs), capacity, latest(r.now(), lastRecorded(pods)), Options{MaxNodeGPUs: maxNode, NodeGPUs: nodes, NodeHeldGPUs: held, NodeRacks: racks, BSLDFloor: floor, Speedup: speedup})
+	if speedup > 1 {
+		s.ScaleTime(speedup)
+	}
+	return s, nil
+}
+
+// ReportEvery writes the summary of the run so far to dir/partial-<n>.json every interval, so a
+// run that never drains still leaves numbers behind. Each file covers the whole run to that point.
+func (r *Recorder) ReportEvery(ctx context.Context, dir string, interval time.Duration, jobs func() []Job, speedup float64) {
+	// Numbering restarts at 1, so files left by an earlier run would look current.
+	if old, _ := filepath.Glob(filepath.Join(dir, "partial-*.json")); len(old) > 0 {
+		log.Infof("Results: removing %d partial files from an earlier run", len(old))
+		for _, f := range old {
+			_ = os.Remove(f)
+		}
+	}
+	// Reports continue while a stopped run drains, after ctx is canceled; Finish or Abort ends them.
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		for n := 1; ; n++ {
+			select {
+			case <-r.stop:
+				return
+			case <-time.After(interval):
+			}
+			s, err := r.partial(ctx, r.snapshot(), jobs(), speedup)
+			if err == nil {
+				err = writeJSON(filepath.Join(dir, fmt.Sprintf("partial-%03d.json", n)), s)
+			}
+			if err != nil {
+				log.Warningf("Results: partial report %d failed: %v", n, err)
+			}
+		}
+	}()
+}
+
+// halt stops the informers and partial reports once, whichever of Finish and Abort comes first.
+func (r *Recorder) halt() {
+	r.halted.Do(func() {
+		if r.stop != nil {
+			close(r.stop)
+		}
+	})
 }
 
 // Abort closes events.jsonl and marks a run that ended early as aborted, so dashboards do not show
 // its last numbers as live. The run's context may already be canceled, so the push gets its own.
 func (r *Recorder) Abort() {
+	r.halt()
 	if err := r.eventLog.close(); err != nil {
 		log.Warningf("Results: %v", err)
 	}
@@ -460,7 +508,7 @@ func idle(pods []Pod, jobs []Job) bool {
 // so far. A run that fails its checks writes all four, then returns the failure, together with any
 // error of events.jsonl.
 func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration, jobs []Job, speedup float64, stall, bsldFloor time.Duration) error {
-	defer close(r.stop)
+	defer r.halt()
 	if r.pusher != nil {
 		defer r.pusher.Stop()
 	}
@@ -586,6 +634,9 @@ func prepareDir(dir string) error {
 // writeJSON writes v as indented JSON with a trailing newline, as results.json and manifest.json are
 // written.
 func writeJSON(path string, v any) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // #nosec G301 -- same readers as the results directory created by prepareDir
+		return err
+	}
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
