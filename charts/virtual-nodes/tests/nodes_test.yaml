@@ -37,6 +37,22 @@ tests:
           value: virtual-cpu.x86-fb63c6955a
         documentIndex: 1
 
+  # Slurm reads trailing digits as a hostlist number, so an all-digit hash gets a letter.
+  - it: appends n only to an all-digit suffix
+    set:
+      nodes:
+        - type: h100
+          count: 7
+    asserts:
+      - equal:
+          path: metadata.name
+          value: virtual-h100-1040f69d82
+        documentIndex: 5
+      - equal:
+          path: metadata.name
+          value: virtual-h100-1544331671n
+        documentIndex: 6
+
   - it: renders only the first upTo nodes, with the names they have in the full fleet
     set:
       nodes:
