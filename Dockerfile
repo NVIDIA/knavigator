@@ -13,10 +13,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-FROM ubuntu
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 
-RUN apt-get update && apt-get -y install curl vim
-RUN curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 && chmod 700 get_helm.sh && ./get_helm.sh
+RUN apt-get update && apt-get -y install --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/v3.19.0/scripts/get-helm-3 \
+    && chmod 700 get_helm.sh && ./get_helm.sh && rm get_helm.sh
 
 WORKDIR /knavigator
 
