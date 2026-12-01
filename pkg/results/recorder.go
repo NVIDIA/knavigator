@@ -634,7 +634,7 @@ func prepareDir(dir string) error {
 // writeJSON writes v as indented JSON with a trailing newline, as results.json and manifest.json are
 // written.
 func writeJSON(path string, v any) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // #nosec G301 -- same readers as the results directory created by prepareDir
 		return err
 	}
 	data, err := json.MarshalIndent(v, "", "  ")

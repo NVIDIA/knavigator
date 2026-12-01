@@ -215,7 +215,7 @@ func (task *SubmitTraceTask) validate(params map[string]interface{}) error {
 			return fmt.Errorf("%s: class %q has a negative arrivalInterval or start", task.ID(), c.Name)
 		}
 		if err := c.validateLoad(); err != nil {
-			return fmt.Errorf("%s: class %q: %v", task.ID(), c.Name, err)
+			return fmt.Errorf("%s: class %q: %w", task.ID(), c.Name, err)
 		}
 		if c.GangFraction > 0 && len(c.GangSizes) == 0 {
 			return fmt.Errorf("%s: class %q has gangFraction but no gangSizes", task.ID(), c.Name)
@@ -399,8 +399,8 @@ type classGen struct {
 	head     *traceJob
 }
 
-func newClassGen(c traceClass, seed uint64, stream int) *classGen {
-	g := &classGen{c: c, rng: rand.New(rand.NewPCG(seed, uint64(stream))), now: c.Start} // #nosec G404 -- seeded so a synthetic trace is reproducible; not a security use
+func newClassGen(c traceClass, seed uint64, stream uint64) *classGen {
+	g := &classGen{c: c, rng: rand.New(rand.NewPCG(seed, stream)), now: c.Start} // #nosec G404 -- seeded so a synthetic trace is reproducible; not a security use
 	if c.Arrival.Shape != "" {
 		g.times = c.Arrival.times(g.rng, c.Jobs)
 	}
@@ -474,7 +474,7 @@ type traceStream struct {
 func newTraceStream(classes []traceClass, seed uint64) *traceStream {
 	s := &traceStream{}
 	for i, c := range classes {
-		s.gens = append(s.gens, newClassGen(c, seed, i))
+		s.gens = append(s.gens, newClassGen(c, seed, uint64(i)))
 	}
 	return s
 }
