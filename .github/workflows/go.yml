@@ -104,6 +104,12 @@ jobs:
         fail_ci_if_error: false
         verbose: true
 
+    # Fails when the total in coverage.out is below COVERAGE_FLOOR in the
+    # Makefile. Runs after the upload, so the Codecov report of a run that
+    # fails here still shows which lines lost coverage.
+    - name: Coverage floor
+      run: make verify-coverage
+
   build:
     runs-on: linux-amd64-cpu8
     # Slowest run 1.6 minutes.

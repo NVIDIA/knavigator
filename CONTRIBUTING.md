@@ -21,8 +21,9 @@ The `Makefile` targets:
 | Target | What it does |
 | --- | --- |
 | `make build` | Builds `knavigator`, `klient` and `node-resource-exporter` into `bin/`. |
-| `make test` | Runs the unit tests and writes coverage to `coverage.out`. |
+| `make test` | Runs the unit tests with the coverage flags of the CI test job and writes coverage to `coverage.out`. |
 | `make coverage` | Runs `make test`, then prints coverage per function. |
+| `make verify-coverage` | Runs `hack/verify-coverage_test.sh`, then `hack/verify-coverage.sh`, which fails if the total coverage in `coverage.out` is below `COVERAGE_FLOOR`, set in the `Makefile`. Run `make test` first. CI runs this target after its test step. |
 | `make lint` | Runs golangci-lint with `.golangci.yml` on the whole tree, as CI does. |
 | `make verify-boilerplate` | Runs `hack/verify-boilerplate_test.sh`, then `hack/verify-boilerplate.sh`, which fails if a file lacks the SPDX license header. Untracked files count unless git ignores them; the exclusions are listed in the script. CI runs this target. |
 | `make vet` | Runs `go vet ./...`. |
