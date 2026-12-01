@@ -1,0 +1,369 @@
+suite: nodes
+templates:
+  - templates/nodes.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: matches the values-example.yaml snapshot
+    values:
+      - ../values-example.yaml
+    asserts:
+      - hasDocuments:
+          count: 6
+      - matchSnapshot: {}
+
+  # Names hash "<position>-<type>-<index>", so they survive upgrades and upTo steps.
+  - it: names each node from its position, type and index
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 2
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: virtual-cpu.x86-0e7eb20b49
+        documentIndex: 0
+      - equal:
+          path: metadata.labels["kubernetes.io/hostname"]
+          value: virtual-cpu.x86-0e7eb20b49
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: virtual-cpu.x86-fb63c6955a
+        documentIndex: 1
+
+  - it: renders only the first upTo nodes, with the names they have in the full fleet
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 3
+          upTo: 2
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: virtual-cpu.x86-0e7eb20b49
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: virtual-cpu.x86-fb63c6955a
+        documentIndex: 1
+
+  - it: renders count nodes when upTo exceeds count
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 2
+          upTo: 5
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: marks every node as a Ready KWOK node
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 1
+    asserts:
+      - isKind:
+          of: Node
+      - equal:
+          path: metadata.annotations
+          value:
+            node.alpha.kubernetes.io/ttl: "0"
+            kwok.x-k8s.io/node: fake
+      - equal:
+          path: metadata.labels.type
+          value: kwok
+      - equal:
+          path: status.conditions[3]
+          value:
+            message: kubelet is posting ready status. AppArmor enabled
+            reason: KubeletReady
+            status: "True"
+            type: Ready
+      - equal:
+          path: status.phase
+          value: Running
+      - notExists:
+          path: spec
+      - notExists:
+          path: status.addresses
+
+  - it: gives dgxa100.40g its DGX A100 40GB resources
+    set:
+      nodes:
+        - type: dgxa100.40g
+          count: 1
+    asserts:
+      - equal:
+          path: status.capacity
+          value: &a100-40g
+            cpu: 256
+            ephemeral-storage: 15Ti
+            hugepages-1Gi: 0
+            hugepages-2Mi: 0
+            memory: 1Ti
+            nvidia.com/gpu: 8
+            nvidia.com/mlnxnics: 16
+            pods: 110
+      - equal:
+          path: status.allocatable
+          value: *a100-40g
+
+  - it: gives dgxa100.80g its DGX A100 80GB resources
+    set:
+      nodes:
+        - type: dgxa100.80g
+          count: 1
+    asserts:
+      - equal:
+          path: status.capacity
+          value:
+            cpu: 256
+            ephemeral-storage: 30Ti
+            hugepages-1Gi: 0
+            hugepages-2Mi: 0
+            memory: 2Ti
+            nvidia.com/gpu: 8
+            nvidia.com/mlnxnics: 16
+            pods: 110
+
+  - it: gives dgxh100.80g its DGX H100 resources and ignores resources for it
+    set:
+      nodes:
+        - type: dgxh100.80g
+          count: 1
+          resources:
+            cpu: 1
+    asserts:
+      - equal:
+          path: status.capacity
+          value:
+            cpu: 224
+            ephemeral-storage: 30Ti
+            hugepages-1Gi: 0
+            hugepages-2Mi: 0
+            memory: 2Ti
+            nvidia.com/gpu: 8
+            nvidia.com/mlnxnics: 16
+            pods: 110
+
+  - it: starts a custom type from 110 pods and no hugepages
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+    asserts:
+      - equal:
+          path: status.capacity
+          value:
+            hugepages-1Gi: 0
+            hugepages-2Mi: 0
+            pods: 110
+
+  - it: lets a custom type override and extend the default resources
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          resources:
+            cpu: 32
+            memory: 256Gi
+            pods: 64
+    asserts:
+      - equal:
+          path: status.capacity
+          value: &gpu4
+            cpu: 32
+            hugepages-1Gi: 0
+            hugepages-2Mi: 0
+            memory: 256Gi
+            pods: 64
+      - equal:
+          path: status.allocatable
+          value: *gpu4
+
+  - it: adds labels and annotations, rendering every value as a string
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          labels:
+            net-optimal: true
+            nvidia.com/gpu.count: 8
+          annotations:
+            example.com/owner: team-a
+    asserts:
+      - equal:
+          path: metadata.labels["net-optimal"]
+          value: "true"
+      - equal:
+          path: metadata.labels["nvidia.com/gpu.count"]
+          value: "8"
+      - equal:
+          path: metadata.labels.type
+          value: kwok
+      - equal:
+          path: metadata.annotations["example.com/owner"]
+          value: team-a
+      - equal:
+          path: metadata.annotations["kwok.x-k8s.io/node"]
+          value: fake
+
+  # Racks follow count, not upTo, so a node keeps its rack while the fleet grows: of 6 nodes in
+  # 2 racks, nodes 0-2 are in rack 1 and 3-5 in rack 2, even while upTo renders only 4.
+  - it: spreads nodes evenly over racks and expands {{ .rack }} in labels and annotations
+    set:
+      nodes:
+        - type: h100
+          count: 6
+          upTo: 4
+          racks: 2
+          labels:
+            example.com/rack: "rack-{{ .rack }}"
+          annotations:
+            example.com/position: "{{ .index }} in rack {{ .rack }}"
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: metadata.labels["example.com/rack"]
+          value: rack-1
+        documentIndex: 0
+      - equal:
+          path: metadata.labels["example.com/rack"]
+          value: rack-1
+        documentIndex: 2
+      - equal:
+          path: metadata.labels["example.com/rack"]
+          value: rack-2
+        documentIndex: 3
+      - equal:
+          path: metadata.annotations["example.com/position"]
+          value: 3 in rack 2
+        documentIndex: 3
+
+  - it: puts every node in rack 1 when racks is not set
+    set:
+      nodes:
+        - type: h100
+          count: 2
+          labels:
+            example.com/rack: "rack-{{ .rack }}"
+    asserts:
+      - equal:
+          path: metadata.labels["example.com/rack"]
+          value: rack-1
+        documentIndex: 1
+
+  - it: appends conditions after the four kubelet conditions
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          conditions:
+            - message: kernel has no deadlock
+              reason: KernelHasNoDeadlock
+              status: "False"
+              type: KernelDeadlock
+    asserts:
+      - lengthEqual:
+          path: status.conditions
+          count: 5
+      - equal:
+          path: status.conditions[4]
+          value:
+            message: kernel has no deadlock
+            reason: KernelHasNoDeadlock
+            status: "False"
+            type: KernelDeadlock
+
+  - it: sets taints
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          taints:
+            - key: dedicated
+              value: gpu
+              effect: NoExecute
+    asserts:
+      - equal:
+          path: spec.taints
+          value:
+            - key: dedicated
+              value: gpu
+              effect: NoExecute
+
+  - it: sets the InternalIP address
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          address: 10.0.0.1
+    asserts:
+      - equal:
+          path: status.addresses
+          value:
+            - address: 10.0.0.1
+              type: InternalIP
+
+  - it: sets the GPU resource and labels from the gpus shorthand
+    set:
+      nodes:
+        - type: dgxa100.80g
+          count: 1
+          gpus:
+            count: 4
+            product: NVIDIA-A100-SXM4-80GB
+            dra: false
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: status.capacity["nvidia.com/gpu"]
+          value: 4
+      - equal:
+          path: status.allocatable["nvidia.com/gpu"]
+          value: 4
+      - equal:
+          path: metadata.labels["nvidia.com/gpu.count"]
+          value: "4"
+      - equal:
+          path: metadata.labels["nvidia.com/gpu.product"]
+          value: NVIDIA-A100-SXM4-80GB
+
+  - it: sets cpu from the cpus shorthand, doubled with smt
+    set:
+      nodes:
+        - type: cpu.x86
+          count: 1
+          cpus:
+            sockets: 2
+            coresPerSocket: 48
+            smt: true
+        - type: cpu.x86
+          count: 1
+          cpus:
+            sockets: 2
+            coresPerSocket: 48
+    asserts:
+      - equal:
+          path: status.capacity.cpu
+          value: 192
+        documentSelector:
+          path: metadata.name
+          value: virtual-cpu.x86-0e7eb20b49
+      - equal:
+          path: status.capacity.cpu
+          value: 96
+        documentSelector:
+          path: metadata.name
+          value: virtual-cpu.x86-6e351c7d3f

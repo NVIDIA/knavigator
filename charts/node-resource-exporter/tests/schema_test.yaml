@@ -1,0 +1,87 @@
+suite: values schema
+templates:
+  - templates/deployment.yaml
+release:
+  name: nre
+  namespace: monitoring
+chart:
+  version: 0.0.0-dev
+  appVersion: 0.0.0-dev
+tests:
+  # The other suites' values pass the schema too; these pin the cases --set produces.
+
+  - it: accepts the flags helm.yml sets for kubeconform
+    set:
+      ingress:
+        enabled: true
+      autoscaling:
+        enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  # --set image.tag=1234567 passes an integer. (A set or -f value goes through YAML as a float,
+  # which renders as 1.234567e+06, so this test checks only that the schema lets it through.)
+  - it: accepts a numeric image tag, which --set makes of an all-digit tag
+    set:
+      image:
+        tag: 1234567
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: rejects a replicaCount that is not an integer
+    set:
+      replicaCount: "2"
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            node-resource-exporter:
+            - at '/replicaCount': got string, want integer
+
+  - it: rejects a cmd.port that is not an integer
+    set:
+      cmd:
+        port: "9090"
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            node-resource-exporter:
+            - at '/cmd/port': got string, want integer
+
+  # A string "false" is true in a template, so it would still render the ServiceMonitor.
+  - it: rejects a monitoring.enabled that is not a boolean
+    set:
+      monitoring:
+        enabled: "false"
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            node-resource-exporter:
+            - at '/monitoring/enabled': got string, want boolean
+
+  - it: rejects a pod annotation value that is not a string
+    set:
+      podAnnotations:
+        prometheus.io/port: 9090
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            node-resource-exporter:
+            - at '/podAnnotations/prometheus.io~1port': got number, want string
+
+  - it: rejects tolerations given as an object
+    set:
+      tolerations:
+        key: dedicated
+        operator: Exists
+    asserts:
+      - failedTemplate:
+          errorMessage: |
+            values don't meet the specifications of the schema(s) in the following chart(s):
+            node-resource-exporter:
+            - at '/tolerations': got object, want array

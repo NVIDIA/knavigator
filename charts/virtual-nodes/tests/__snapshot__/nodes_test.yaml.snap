@@ -1,0 +1,423 @@
+matches the values-example.yaml snapshot:
+  1: |
+    apiVersion: v1
+    kind: Node
+    metadata:
+      annotations:
+        kwok.x-k8s.io/node: fake
+        node.alpha.kubernetes.io/ttl: "0"
+      labels:
+        beta.kubernetes.io/arch: amd64
+        beta.kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+        kubernetes.io/hostname: virtual-dgxa100.80g-2528b32728
+        kubernetes.io/os: linux
+        kubernetes.io/role: agent
+        node-role.kubernetes.io/agent: ""
+        nvidia.com/gpu.count: "8"
+        nvidia.com/gpu.product: NVIDIA-A100-SXM4-80GB
+        type: kwok
+      name: virtual-dgxa100.80g-2528b32728
+    status:
+      allocatable:
+        cpu: 256
+        ephemeral-storage: 30Ti
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 2Ti
+        nvidia.com/gpu: 8
+        nvidia.com/mlnxnics: 16
+        pods: 110
+      capacity:
+        cpu: 256
+        ephemeral-storage: 30Ti
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 2Ti
+        nvidia.com/gpu: 8
+        nvidia.com/mlnxnics: 16
+        pods: 110
+      conditions:
+        - message: kubelet has sufficient memory available
+          reason: KubeletHasSufficientMemory
+          status: "False"
+          type: MemoryPressure
+        - message: kubelet has no disk pressure
+          reason: KubeletHasNoDiskPressure
+          status: "False"
+          type: DiskPressure
+        - message: kubelet has sufficient PID available
+          reason: KubeletHasSufficientPID
+          status: "False"
+          type: PIDPressure
+        - message: kubelet is posting ready status. AppArmor enabled
+          reason: KubeletReady
+          status: "True"
+          type: Ready
+        - message: Filesystem is not read-only
+          reason: FilesystemIsNotReadOnly
+          status: "False"
+          type: ReadonlyFilesystem
+        - message: kernel has no deadlock
+          reason: KernelHasNoDeadlock
+          status: "False"
+          type: KernelDeadlock
+      nodeInfo:
+        architecture: amd64
+        bootID: ""
+        containerRuntimeVersion: ""
+        kernelVersion: ""
+        kubeProxyVersion: fake
+        kubeletVersion: fake
+        machineID: ""
+        operatingSystem: linux
+        osImage: ""
+        systemUUID: ""
+      phase: Running
+  2: |
+    apiVersion: v1
+    kind: Node
+    metadata:
+      annotations:
+        kwok.x-k8s.io/node: fake
+        node.alpha.kubernetes.io/ttl: "0"
+      labels:
+        beta.kubernetes.io/arch: amd64
+        beta.kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+        kubernetes.io/hostname: virtual-dgxa100.80g-ae2d125df3
+        kubernetes.io/os: linux
+        kubernetes.io/role: agent
+        node-role.kubernetes.io/agent: ""
+        nvidia.com/gpu.count: "8"
+        nvidia.com/gpu.product: NVIDIA-A100-SXM4-80GB
+        type: kwok
+      name: virtual-dgxa100.80g-ae2d125df3
+    status:
+      allocatable:
+        cpu: 256
+        ephemeral-storage: 30Ti
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 2Ti
+        nvidia.com/gpu: 8
+        nvidia.com/mlnxnics: 16
+        pods: 110
+      capacity:
+        cpu: 256
+        ephemeral-storage: 30Ti
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 2Ti
+        nvidia.com/gpu: 8
+        nvidia.com/mlnxnics: 16
+        pods: 110
+      conditions:
+        - message: kubelet has sufficient memory available
+          reason: KubeletHasSufficientMemory
+          status: "False"
+          type: MemoryPressure
+        - message: kubelet has no disk pressure
+          reason: KubeletHasNoDiskPressure
+          status: "False"
+          type: DiskPressure
+        - message: kubelet has sufficient PID available
+          reason: KubeletHasSufficientPID
+          status: "False"
+          type: PIDPressure
+        - message: kubelet is posting ready status. AppArmor enabled
+          reason: KubeletReady
+          status: "True"
+          type: Ready
+        - message: Filesystem is not read-only
+          reason: FilesystemIsNotReadOnly
+          status: "False"
+          type: ReadonlyFilesystem
+        - message: kernel has no deadlock
+          reason: KernelHasNoDeadlock
+          status: "False"
+          type: KernelDeadlock
+      nodeInfo:
+        architecture: amd64
+        bootID: ""
+        containerRuntimeVersion: ""
+        kernelVersion: ""
+        kubeProxyVersion: fake
+        kubeletVersion: fake
+        machineID: ""
+        operatingSystem: linux
+        osImage: ""
+        systemUUID: ""
+      phase: Running
+  3: |
+    apiVersion: v1
+    kind: Node
+    metadata:
+      annotations:
+        kwok.x-k8s.io/node: fake
+        node.alpha.kubernetes.io/ttl: "0"
+      labels:
+        beta.kubernetes.io/arch: amd64
+        beta.kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+        kubernetes.io/hostname: virtual-dgxh100.80g-0321652364
+        kubernetes.io/os: linux
+        kubernetes.io/role: agent
+        node-role.kubernetes.io/agent: ""
+        nvidia.com/gpu.count: "8"
+        nvidia.com/gpu.product: NVIDIA-H100-SXM4-80GB
+        type: kwok
+      name: virtual-dgxh100.80g-0321652364
+    status:
+      allocatable:
+        cpu: 224
+        ephemeral-storage: 30Ti
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 2Ti
+        nvidia.com/gpu: 8
+        nvidia.com/mlnxnics: 16
+        pods: 110
+      capacity:
+        cpu: 224
+        ephemeral-storage: 30Ti
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 2Ti
+        nvidia.com/gpu: 8
+        nvidia.com/mlnxnics: 16
+        pods: 110
+      conditions:
+        - message: kubelet has sufficient memory available
+          reason: KubeletHasSufficientMemory
+          status: "False"
+          type: MemoryPressure
+        - message: kubelet has no disk pressure
+          reason: KubeletHasNoDiskPressure
+          status: "False"
+          type: DiskPressure
+        - message: kubelet has sufficient PID available
+          reason: KubeletHasSufficientPID
+          status: "False"
+          type: PIDPressure
+        - message: kubelet is posting ready status. AppArmor enabled
+          reason: KubeletReady
+          status: "True"
+          type: Ready
+        - message: Filesystem is not read-only
+          reason: FilesystemIsNotReadOnly
+          status: "False"
+          type: ReadonlyFilesystem
+        - message: kernel has no deadlock
+          reason: KernelHasNoDeadlock
+          status: "False"
+          type: KernelDeadlock
+      nodeInfo:
+        architecture: amd64
+        bootID: ""
+        containerRuntimeVersion: ""
+        kernelVersion: ""
+        kubeProxyVersion: fake
+        kubeletVersion: fake
+        machineID: ""
+        operatingSystem: linux
+        osImage: ""
+        systemUUID: ""
+      phase: Running
+  4: |
+    apiVersion: v1
+    kind: Node
+    metadata:
+      annotations:
+        kwok.x-k8s.io/node: fake
+        node.alpha.kubernetes.io/ttl: "0"
+      labels:
+        beta.kubernetes.io/arch: amd64
+        beta.kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+        kubernetes.io/hostname: virtual-dgxh100.80g-662f48050e
+        kubernetes.io/os: linux
+        kubernetes.io/role: agent
+        node-role.kubernetes.io/agent: ""
+        nvidia.com/gpu.count: "8"
+        nvidia.com/gpu.product: NVIDIA-H100-SXM4-80GB
+        type: kwok
+      name: virtual-dgxh100.80g-662f48050e
+    status:
+      allocatable:
+        cpu: 224
+        ephemeral-storage: 30Ti
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 2Ti
+        nvidia.com/gpu: 8
+        nvidia.com/mlnxnics: 16
+        pods: 110
+      capacity:
+        cpu: 224
+        ephemeral-storage: 30Ti
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 2Ti
+        nvidia.com/gpu: 8
+        nvidia.com/mlnxnics: 16
+        pods: 110
+      conditions:
+        - message: kubelet has sufficient memory available
+          reason: KubeletHasSufficientMemory
+          status: "False"
+          type: MemoryPressure
+        - message: kubelet has no disk pressure
+          reason: KubeletHasNoDiskPressure
+          status: "False"
+          type: DiskPressure
+        - message: kubelet has sufficient PID available
+          reason: KubeletHasSufficientPID
+          status: "False"
+          type: PIDPressure
+        - message: kubelet is posting ready status. AppArmor enabled
+          reason: KubeletReady
+          status: "True"
+          type: Ready
+        - message: Filesystem is not read-only
+          reason: FilesystemIsNotReadOnly
+          status: "False"
+          type: ReadonlyFilesystem
+        - message: kernel has no deadlock
+          reason: KernelHasNoDeadlock
+          status: "False"
+          type: KernelDeadlock
+      nodeInfo:
+        architecture: amd64
+        bootID: ""
+        containerRuntimeVersion: ""
+        kernelVersion: ""
+        kubeProxyVersion: fake
+        kubeletVersion: fake
+        machineID: ""
+        operatingSystem: linux
+        osImage: ""
+        systemUUID: ""
+      phase: Running
+  5: |
+    apiVersion: v1
+    kind: Node
+    metadata:
+      annotations:
+        kwok.x-k8s.io/node: fake
+        node.alpha.kubernetes.io/ttl: "0"
+      labels:
+        beta.kubernetes.io/arch: amd64
+        beta.kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+        kubernetes.io/hostname: virtual-cpu.x86-5cc53b8e5c
+        kubernetes.io/os: linux
+        kubernetes.io/role: agent
+        node-role.kubernetes.io/agent: ""
+        type: kwok
+      name: virtual-cpu.x86-5cc53b8e5c
+    status:
+      allocatable:
+        cpu: 48
+        ephemeral-storage: 2537570228Ki
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 196692052Ki
+        pods: 110
+      capacity:
+        cpu: 48
+        ephemeral-storage: 2537570228Ki
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 196692052Ki
+        pods: 110
+      conditions:
+        - message: kubelet has sufficient memory available
+          reason: KubeletHasSufficientMemory
+          status: "False"
+          type: MemoryPressure
+        - message: kubelet has no disk pressure
+          reason: KubeletHasNoDiskPressure
+          status: "False"
+          type: DiskPressure
+        - message: kubelet has sufficient PID available
+          reason: KubeletHasSufficientPID
+          status: "False"
+          type: PIDPressure
+        - message: kubelet is posting ready status. AppArmor enabled
+          reason: KubeletReady
+          status: "True"
+          type: Ready
+      nodeInfo:
+        architecture: amd64
+        bootID: ""
+        containerRuntimeVersion: ""
+        kernelVersion: ""
+        kubeProxyVersion: fake
+        kubeletVersion: fake
+        machineID: ""
+        operatingSystem: linux
+        osImage: ""
+        systemUUID: ""
+      phase: Running
+  6: |
+    apiVersion: v1
+    kind: Node
+    metadata:
+      annotations:
+        kwok.x-k8s.io/node: fake
+        node.alpha.kubernetes.io/ttl: "0"
+      labels:
+        beta.kubernetes.io/arch: amd64
+        beta.kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+        kubernetes.io/hostname: virtual-cpu.x86-aac7851852
+        kubernetes.io/os: linux
+        kubernetes.io/role: agent
+        node-role.kubernetes.io/agent: ""
+        type: kwok
+      name: virtual-cpu.x86-aac7851852
+    status:
+      allocatable:
+        cpu: 48
+        ephemeral-storage: 2537570228Ki
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 196692052Ki
+        pods: 110
+      capacity:
+        cpu: 48
+        ephemeral-storage: 2537570228Ki
+        hugepages-1Gi: 0
+        hugepages-2Mi: 0
+        memory: 196692052Ki
+        pods: 110
+      conditions:
+        - message: kubelet has sufficient memory available
+          reason: KubeletHasSufficientMemory
+          status: "False"
+          type: MemoryPressure
+        - message: kubelet has no disk pressure
+          reason: KubeletHasNoDiskPressure
+          status: "False"
+          type: DiskPressure
+        - message: kubelet has sufficient PID available
+          reason: KubeletHasSufficientPID
+          status: "False"
+          type: PIDPressure
+        - message: kubelet is posting ready status. AppArmor enabled
+          reason: KubeletReady
+          status: "True"
+          type: Ready
+      nodeInfo:
+        architecture: amd64
+        bootID: ""
+        containerRuntimeVersion: ""
+        kernelVersion: ""
+        kubeProxyVersion: fake
+        kubeletVersion: fake
+        machineID: ""
+        operatingSystem: linux
+        osImage: ""
+        systemUUID: ""
+      phase: Running

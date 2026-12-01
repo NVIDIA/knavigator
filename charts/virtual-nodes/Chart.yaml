@@ -15,7 +15,7 @@
 
 apiVersion: v2
 name: virtual-nodes
-description: A Helm chart for deploying virtual nodes in Kubernetes
+description: Creates KWOK virtual nodes, with optional DRA ResourceSlices, for testing Kubernetes schedulers with knavigator
 
 # A chart can be either an 'application' or a 'library' chart.
 #
@@ -30,10 +30,25 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.3.0
+version: 0.4.0
 
 # This is the version number of the application being deployed. This version number should be
 # incremented each time you make changes to the application. Versions are not expected to
 # follow Semantic Versioning. They should reflect the version the application is using.
 # It is recommended to use it with quotes.
 appVersion: "1.0.0"
+
+home: https://github.com/NVIDIA/knavigator
+sources:
+  - https://github.com/NVIDIA/knavigator
+icon: https://raw.githubusercontent.com/NVIDIA/knavigator/v0.1.0/docs/assets/knavigator-logo.png
+# The approvers in OWNERS.
+maintainers:
+  - name: ArangoGutierrez
+    url: https://github.com/ArangoGutierrez
+  - name: catblade
+    url: https://github.com/catblade
+  - name: dmitsh
+    url: https://github.com/dmitsh
+  - name: faganihajizada
+    url: https://github.com/faganihajizada
