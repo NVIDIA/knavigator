@@ -33,6 +33,7 @@ import (
 	"sync"
 	"time"
 
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -76,12 +77,16 @@ type Recorder struct {
 	watch watchErrors
 	// hostStart is when Start was called, on the host's clock, for manifest.json.
 	hostStart time.Time
+	// eventLog writes events.jsonl; nil when HarnessOptions.Dir is empty.
+	eventLog *eventLog
 }
 
 // Start begins watching pods and returns once the watch cache has synced. It refuses to start while
 // GPU pods from before the run are active, unless opts.AllowLeftovers is set. A restart of a
 // control-plane container, or of any container in opts.RestartNamespaces, during the run fails it,
-// and so do start and end clock measurements 2s or more apart.
+// and so do start and end clock measurements 2s or more apart. With opts.Dir set, it also creates
+// events.jsonl there and writes to it every change of a Pod or Job that has a Suite label and was
+// created after the run started.
 func Start(ctx context.Context, client kubernetes.Interface, opts HarnessOptions) (*Recorder, error) {
 	hostStart := time.Now()
 	harness, err := startHarness(ctx, client, opts)
@@ -106,6 +111,18 @@ func Start(ctx context.Context, client kubernetes.Interface, opts HarnessOptions
 		harness:      harness,
 		hostStart:    hostStart,
 	}
+	if opts.Dir != "" {
+		if r.eventLog, err = openEventLog(opts.Dir, r.start); err != nil {
+			return nil, err
+		}
+	}
+	// A Start that fails after events.jsonl was created closes it.
+	started := false
+	defer func() {
+		if !started {
+			_ = r.eventLog.close()
+		}
+	}()
 
 	informer, err := r.watch.informer(client, &corev1.Pod{}, &cache.ListWatch{
 		ListWithContextFunc: func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
@@ -151,14 +168,61 @@ func Start(ctx context.Context, client kubernetes.Interface, opts HarnessOptions
 		return nil, err
 	}
 
-	go informer.Run(r.stop)
-	go eventInformer.Run(r.stop)
-	if !cache.WaitForCacheSync(ctx.Done(), informer.HasSynced, eventInformer.HasSynced) {
+	informers := []cache.SharedIndexInformer{informer, eventInformer}
+	if r.eventLog != nil {
+		jobInformer, err := r.watchTransitions(client, informer)
+		if err != nil {
+			return nil, err
+		}
+		informers = append(informers, jobInformer)
+	}
+
+	synced := make([]cache.InformerSynced, 0, len(informers))
+	for _, inf := range informers {
+		go inf.Run(r.stop)
+		synced = append(synced, inf.HasSynced)
+	}
+	if !cache.WaitForCacheSync(ctx.Done(), synced...) {
 		close(r.stop)
 		return nil, fmt.Errorf("informers failed to sync")
 	}
 	r.watch.synced.Store(true)
+	started = true
 	return r, nil
+}
+
+// watchTransitions adds the events.jsonl handler to podInformer, next to observe, since observe
+// keeps no old version of a pod to compare with. It returns a new Job informer with the same
+// handler for Jobs, for Start to run.
+func (r *Recorder) watchTransitions(client kubernetes.Interface, podInformer cache.SharedIndexInformer) (cache.SharedIndexInformer, error) {
+	_, err := podInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
+		AddFunc:    func(obj interface{}) { r.eventLog.pod(nil, obj) },
+		UpdateFunc: r.eventLog.pod,
+		DeleteFunc: r.eventLog.deleted,
+	})
+	if err != nil {
+		return nil, err
+	}
+	jobInformer, err := r.watch.informer(client, &batchv1.Job{}, &cache.ListWatch{
+		ListWithContextFunc: func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
+			return client.BatchV1().Jobs(metav1.NamespaceAll).List(ctx, opts)
+		},
+		WatchFuncWithContext: func(ctx context.Context, opts metav1.ListOptions) (watch.Interface, error) {
+			return client.BatchV1().Jobs(metav1.NamespaceAll).Watch(ctx, opts)
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	_, err = jobInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
+		AddFunc:    func(obj interface{}) { r.eventLog.job(nil, obj) },
+		UpdateFunc: r.eventLog.job,
+		DeleteFunc: r.eventLog.deleted,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return jobInformer, nil
 }
 
 // PushTo sends metrics to a Pushgateway every interval and again when the run ends. Besides the
@@ -185,9 +249,12 @@ func (r *Recorder) PushTo(ctx context.Context, url, run string, interval time.Du
 	}, interval)
 }
 
-// Abort marks a run that ended early as aborted, so dashboards do not show its last numbers as live.
-// The run's context may already be canceled, so the push gets its own.
+// Abort closes events.jsonl and marks a run that ended early as aborted, so dashboards do not show
+// its last numbers as live. The run's context may already be canceled, so the push gets its own.
 func (r *Recorder) Abort() {
+	if err := r.eventLog.close(); err != nil {
+		log.Warningf("Results: %v", err)
+	}
 	if r.pusher == nil {
 		return
 	}
@@ -387,9 +454,11 @@ func idle(pods []Pod, jobs []Job) bool {
 	return true
 }
 
-// Finish waits until the run drains or the timeout passes, then writes the results into dir:
-// results.json, timeline.csv, events.csv and manifest.json. When it stops before the first file it
-// writes none; a run that fails its checks writes all four, then returns the failure.
+// Finish waits until the run drains or the timeout passes, then closes events.jsonl and writes the
+// results into dir: results.json, timeline.csv, events.csv and manifest.json. When it stops before
+// the first file it writes none of these four; events.jsonl, which Start created, keeps the changes
+// so far. A run that fails its checks writes all four, then returns the failure, together with any
+// error of events.jsonl.
 func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration, jobs []Job, speedup float64, stall, bsldFloor time.Duration) error {
 	defer close(r.stop)
 	if r.pusher != nil {
@@ -474,16 +543,17 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 		summary.Pods, summary.PodsUnscheduled, summary.JobsStarted, summary.Jobs,
 		summary.MakespanSec, 100*summary.GPUUtilization, summary.JobWaitSec.P95)
 
+	// events.jsonl stops before the other files are written. Its error does not lose the run.
+	eventLogErr := r.eventLog.close()
+	if eventLogErr != nil {
+		log.Warningf("Results: %v", eventLogErr)
+	}
 	m, err := r.manifest(ctx, dir, nodeList, nodes, harness, imagesOf(imagePods), speedup, bsldFloor)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- results are read by other users and tools, e.g. a host user reading what a container wrote as root
-		return err
-	}
-	// A stale manifest.json is removed first and the new one written last, so a directory that has one
-	// holds a complete set from one run.
-	if err := os.Remove(filepath.Join(dir, "manifest.json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	// The new manifest.json is written last, so a directory that has one holds a complete set from one run.
+	if err := prepareDir(dir); err != nil {
 		return err
 	}
 	if err := writeJSON(filepath.Join(dir, "results.json"), summary); err != nil {
@@ -498,7 +568,19 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 	if err := writeJSON(filepath.Join(dir, "manifest.json"), m); err != nil {
 		return err
 	}
-	return errors.Join(harness.check(), summary.check(drained), summary.Overbooking.check())
+	return errors.Join(eventLogErr, harness.check(), summary.check(drained), summary.Overbooking.check())
+}
+
+// prepareDir creates dir and removes a stale manifest.json from it, so a directory with
+// manifest.json holds the files of one run only.
+func prepareDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- results are read by other users and tools, e.g. a host user reading what a container wrote as root
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, "manifest.json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // writeJSON writes v as indented JSON with a trailing newline, as results.json and manifest.json are

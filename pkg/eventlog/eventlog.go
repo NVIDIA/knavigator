@@ -63,8 +63,9 @@ var knownTransitions = map[Transition]bool{
 // the change, on its host clock; APITime is the object's own timestamp for
 // it, when it has one, and APITimePrecision says whether that timestamp
 // carries seconds ("s") or microseconds ("us"). Probe, Job and Tenant are
-// optional values of labels on the object, or for Probe and Tenant on its
-// namespace; Job comes from a label, not from the object's owner.
+// optional. On a Pod line they are the pod's labels. On a Job line, Probe and
+// Tenant are the Job's labels and Job is its name. On Event and Workload
+// lines, Probe and Tenant are the labels of the namespace.
 type Event struct {
 	Schema           int        `json:"schema"`
 	Seq              int64      `json:"seq"`

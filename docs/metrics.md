@@ -5,11 +5,12 @@ Moreover, Knavigator's functionality relies on a Prometheus server  to execute t
 
 ## Run Results
 
-The `-results <dir>` flag records every pod that requests `nvidia.com/gpu`, or GPUs through the `gpu.nvidia.com` DRA DeviceClass (`deviceclass.resource.kubernetes.io/gpu.nvidia.com`), while the workflows run. After the last workflow, Knavigator waits for the submitted jobs to finish (up to `-results.timeout`, default 1h) and writes four files:
+The `-results <dir>` flag records every pod that requests `nvidia.com/gpu`, or GPUs through the `gpu.nvidia.com` DRA DeviceClass (`deviceclass.resource.kubernetes.io/gpu.nvidia.com`), while the workflows run. After the last workflow, Knavigator waits for the submitted jobs to finish (up to `-results.timeout`, default 1h) and writes five files:
 
 - `timeline.csv`: one row per pod with its job, node, GPUs, phase, and created, scheduled and finished times.
 - `results.json`: failed pods, makespan, GPU-hours, GPU utilization against allocatable GPUs, pods never scheduled, jobs started, and mean, p95 and max wait for pods and jobs.
 - `events.csv`: warning events and every eviction or preemption event (`Preempted`, `Preempting`, `Evict`, `Evicted`) since the run started, up to 10000. It shows why a scheduler left work waiting or removed pods.
+- `events.jsonl`: each change of a labeled Pod or Job during the run, one JSON object per line, in the event log format of the Scheduling Capabilities Suite. Knavigator writes it during the run, through a buffer, so a process that is killed can lose the last lines. See [Event Log](#event-log).
 - `manifest.json`: what ran and where, so that you can keep runs that differ out of one pool. See [Run Manifest](#run-manifest).
 
 `results.json` also reports preemption. `pods_evicted` counts pods deleted after they were placed and before they finished. Schedulers preempt by deleting pods, and job controllers and cleanup delete pods too, so compare it with `preemption_events`, the number of `Preempted` and `Evict` events (one per removed pod). `jobs_evicted` counts jobs that lost a pod this way, and `evicted_gpu_hours` is the GPU time those pods had already used. `evictions_by_priority` groups the evicted pods by the victim's pod priority (`priority`, `pods`, `jobs`, `gpu_hours`), so you can see who a scheduler evicts. `jobs_evicted_again` counts jobs that lost more pods than they have, meaning at least one pod was evicted twice, and `max_evictions_per_job` is the most evictions any one job suffered, with a whole gang evicted at once counting once. `timeline.csv` gains a `priority` column. `binding_gap_gpu_hours` is GPU time that gang pods held while the rest of their gang had not yet been bound, so the gang could not start. `wasted_gpu_hours` is `evicted_gpu_hours` plus `binding_gap_gpu_hours`. `idle_waiting_gpu_hours` is a separate measure of unused capacity: GPU time that sat idle while pods were waiting for GPUs (at each moment, the smaller of the idle GPUs and the GPUs the waiting pods request). All three follow `-speedup`.
@@ -32,9 +33,28 @@ A run is only evidence if the cluster under it stayed healthy, so `-results` als
 
 `gang_assembly_sec` gives the count, mean, p95 and max time from a gang's first pod placed until all its pods have been placed, over gangs (jobs of more than one pod) that were ever complete. A pod lost before then keeps the gang open until its replacement is placed. A scheduler that places a gang all at once reads 0. One that places pods as room frees up shows how long its gangs sat half placed, and `binding_gap_gpu_hours` gives the GPU time those pods held meanwhile.
 
+### Event Log
+
+`events.jsonl` follows the event log format of the Scheduling Capabilities Suite, schema 1 (`pkg/eventlog`), so the Suite's tools can read a Knavigator run. Knavigator creates the file when the run starts, and closes it before it writes the other files. To record Jobs, Knavigator watches Jobs in all namespaces, so `-results` needs permission to list and watch Jobs, as it does for Pods and Events. The `cluster-admin` role in [rbac.yml](examples/knavigator/rbac.yml) has it. Without it, the run waits at the start until it is stopped.
+
+- Objects: only Pods and Jobs that have at least one of the labels `scs.arangogutierrez.github.io/probe`, `scs.arangogutierrez.github.io/job` and `scs.arangogutierrez.github.io/tenant`. Other objects are not recorded, and a pod does not need to request GPUs. As for `results.json`, only objects created after the run starts are recorded, so an object stamped before the start is left out even when it changes during the run. A run without these labels gives an empty file. To record a workflow's jobs, set the labels in its templates, for example `scs.arangogutierrez.github.io/tenant: "{{.account}}"` for `SubmitTrace`.
+- Labels: a Pod line takes `probe`, `job` and `tenant` from the Pod's own labels. A Job line takes `probe` and `tenant` from the Job's labels, and `job` is the name of the Job. Knavigator does not read namespace labels.
+- Pod transitions: `created`, `scheduled` (with `node`), `unschedulable` (once each time the `PodScheduled` condition changes to the `Unschedulable` reason), `running`, `succeeded` or `failed`, `preempted` (a `DisruptionTarget` condition with the reason `PreemptionByScheduler`) or `evicted` (a `DisruptionTarget` condition with another reason), and `deleted`.
+- Job transitions: `created`, `succeeded` or `failed` (when the `Complete` or `Failed` condition becomes true), and `deleted`.
+- `gpus`: for a Pod, its GPUs as `timeline.csv` counts them, rounded to a whole number. For a Job, its parallelism times the GPUs of one pod of its template. A container of the template that gives GPUs only as limits counts its limits, as the API server does for a Pod. `priority` is the pod's priority, and 0 for a Job.
+- Times: `observed_at` is when Knavigator wrote the line, in UTC on the host's clock. `api_time` is the object's own timestamp for the change, in whole seconds, when it has one. `run_id` is the same as in `manifest.json`.
+
+Known limits:
+
+- If the host clock moves back during the run, a reader rejects the file, because `observed_at` must not decrease.
+- Knavigator watches Pods and Jobs separately, so a Pod's `created` line can come before the line of its Job.
+- `-cleanup` deletes objects after the files are written, so those deletions are not in the file.
+- At the end of the run, Knavigator waits only for pods that request GPUs. A labeled pod without GPUs that still runs then has no later lines.
+- A scheduler that preempts by deleting pods gives `deleted`, not `preempted`.
+
 ### Run Manifest
 
-`manifest.json` follows the manifest format of the Scheduling Capabilities Suite. Knavigator removes an old `manifest.json` first, and writes the new one after the other three files. As a result, a directory that has a `manifest.json` holds a complete set. `run_id` is the name of the directory, so give each run its own directory.
+`manifest.json` follows the manifest format of the Scheduling Capabilities Suite. Knavigator removes an old `manifest.json` when the run starts, and writes the new one after the other four files. As a result, a directory that has a `manifest.json` holds a complete set. `run_id` is the name of the directory, so give each run its own directory.
 
 - `schema`: 1.
 - `run_id`: the name of the `-results` directory. Pushed metrics carry `-results.run` instead, so to give a pushed run one ID, set `-results.run` to the name of the directory.
@@ -50,7 +70,7 @@ The entry in `profiles` has these fields:
 - `cluster`: the provider in the nodes' `spec.providerID`, such as `kind`. Knavigator leaves it out unless all nodes that have a `spec.providerID` name the same provider.
 - `images`: the image ID of each image reference that the control-plane pods and the pods in `-results.image-namespaces` run at the end of the run. A pod that is replaced during the run, for example by a rollout, appears only with its new image. When pods run one reference under different IDs, the value lists the IDs, sorted and joined with `,`. An image with no known ID, such as an image that is not pulled yet, has the value `""`. `images` leaves out init containers.
 - `clock_offset_start_s` and `clock_offset_end_s`: the same values as in `harness`. Knavigator leaves them out when it cannot measure the clock.
-- `watch_errors`: the number of times that the recorder may have missed a pod or event change. After the run starts, it counts each failure that stops the pod or event watch, and each relist. A watch that fails because the API server refuses the connection or replies 429 does not count, because client-go retries it from the same point and misses nothing. A relist that the server serves in pages counts once. Some relists count 2, such as a relist whose first attempt fails, so the value can be higher than the number of relists. When `watch_errors` is above 0, Knavigator logs a warning.
+- `watch_errors`: the number of times that the recorder may have missed a pod, event or Job change. After the run starts, it counts each failure that stops the pod, event or Job watch, and each relist. A watch that fails because the API server refuses the connection or replies 429 does not count, because client-go retries it from the same point and misses nothing. A relist that the server serves in pages counts once. Some relists count 2, such as a relist whose first attempt fails, so the value can be higher than the number of relists. When `watch_errors` is above 0, Knavigator logs a warning.
 
 `-results.profile` names the scheduler setup under test. It must be a lowercase DNS label, so that the same setup never appears under two names that differ only in case. When you set `-results.profile`, also set `-results.image-namespaces` to the scheduler's namespaces, so that `images` includes the scheduler. Container restarts in these namespaces do not fail the run. To fail the run on them, also add the namespaces to `-results.restart-namespaces`. `-results.topology-labels` takes comma-separated node label keys of topology levels, such as `example.com/block`.
 
