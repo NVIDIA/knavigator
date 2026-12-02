@@ -50,6 +50,7 @@ type Args struct {
 	workflow     string
 	vars         config.Vars
 	port         int
+	bind         string
 	cleanupInfo  engine.CleanupInfo
 	results      string
 	resultsWait  time.Duration
@@ -81,6 +82,7 @@ func mainInternal() error {
 	flag.StringVar(&args.workflow, "workflow", "", "comma-separated list of workflow config files and dirs (mutually exclusive with the 'port' flag)")
 	flag.Var(args.vars, "var", "name=value for ${name} or ${name:-default} in workflow files; repeatable (requires 'workflow')")
 	flag.IntVar(&args.port, "port", 0, "listening port (mutually exclusive with the 'workflow' flag)")
+	flag.StringVar(&args.bind, "bind", "", "listening address, for example 127.0.0.1; empty listens on all interfaces (requires 'port')")
 	flag.StringVar(&args.results, "results", "", "directory for run results; waits for submitted pods to finish (requires 'workflow')")
 	flag.DurationVar(&args.resultsWait, "results.timeout", time.Hour, "time limit for pods to finish before writing results")
 	flag.DurationVar(&args.bsldFloor, "results.bsld-floor", results.DefaultBSLDFloor, "runtime floor for bounded slowdown, in simulated time")
@@ -135,7 +137,7 @@ func mainInternal() error {
 	}
 
 	if args.port > 0 {
-		return server.New(eng, args.port).Run()
+		return server.New(eng, args.bind, args.port).Run()
 	}
 
 	workflows, err := config.NewFromPaths(args.workflow, args.vars)
@@ -377,6 +379,10 @@ func validate(args *Args) error {
 
 	if len(args.workflow) != 0 && args.port > 0 {
 		return fmt.Errorf("'workflow' and 'port' are mutually exclusive")
+	}
+
+	if len(args.bind) != 0 && args.port == 0 {
+		return fmt.Errorf("'bind' requires 'port'")
 	}
 
 	if len(args.vars) != 0 && len(args.workflow) == 0 {
