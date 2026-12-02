@@ -189,7 +189,7 @@ func TestMainInternal(t *testing.T) {
 			// The message names the flag "workload"; the flag is -workflow.
 			name:    "missing -workflow",
 			args:    func(addr, _ string) []string { return []string{"-address", addr} },
-			wantErr: "missing 'workload' argument",
+			wantErr: "missing 'workflow' argument",
 		},
 		{
 			name:      "runs every workflow in order",
