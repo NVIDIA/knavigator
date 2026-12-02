@@ -20,11 +20,13 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"syscall"
+	"time"
 
 	"github.com/oklog/run"
 	"gopkg.in/yaml.v3"
@@ -32,6 +34,11 @@ import (
 
 	"github.com/NVIDIA/knavigator/pkg/config"
 	"github.com/NVIDIA/knavigator/pkg/engine"
+)
+
+const (
+	readHeaderTimeout = 10 * time.Second
+	maxBodyBytes      = 1 << 20
 )
 
 // Server serves the /workflow endpoint.
@@ -50,9 +57,10 @@ func New(eng *engine.Eng, port int) *Server {
 	mux.Handle("/workflow", &WorkflowHandler{eng: eng})
 
 	return &Server{
-		s: &http.Server{ // #nosec G112 // Potential Slowloris Attack because ReadHeaderTimeout is not configured in the http.Server
-			Addr:    fmt.Sprintf(":%d", port),
-			Handler: mux,
+		s: &http.Server{
+			Addr:              fmt.Sprintf(":%d", port),
+			Handler:           mux,
+			ReadHeaderTimeout: readHeaderTimeout,
 		},
 	}
 }
@@ -88,8 +96,13 @@ func (h *WorkflowHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			http.Error(w, "Request body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "Unable to read request body", http.StatusBadRequest)
 		return
 	}
