@@ -158,8 +158,10 @@ func TestWorkflowHandler(t *testing.T) {
 func TestNew(t *testing.T) {
 	t.Parallel()
 
-	srv := New(newEngine(t), 8080)
+	srv := New(newEngine(t), "", 8080)
 	require.Equal(t, ":8080", srv.s.Addr)
+	require.Equal(t, "127.0.0.1:8080", New(newEngine(t), "127.0.0.1", 8080).s.Addr)
+	require.Equal(t, "[::1]:8080", New(newEngine(t), "::1", 8080).s.Addr)
 	require.Equal(t, readHeaderTimeout, srv.s.ReadHeaderTimeout)
 
 	testCases := []struct {
@@ -207,6 +209,6 @@ func TestNew(t *testing.T) {
 func TestRunReturnsListenError(t *testing.T) {
 	t.Parallel()
 
-	srv := New(newEngine(t), -1)
+	srv := New(newEngine(t), "", -1)
 	require.EqualError(t, srv.Run(), "listen tcp: address -1: invalid port")
 }
