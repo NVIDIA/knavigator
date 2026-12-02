@@ -19,7 +19,7 @@ TARGETS := knavigator klient node-resource-exporter
 CMD_DIR := ./cmd
 OUTPUT_DIR := ./bin
 
-IMAGE_REPO ?=docker.io/nvidia/knavigator
+IMAGE_REPO ?=ghcr.io/nvidia/knavigator
 GIT_REF =$(shell git rev-parse --abbrev-ref HEAD)
 IMAGE_TAG ?=$(GIT_REF)
 
