@@ -184,7 +184,7 @@ To deploy Knavigator inside the cluster, follow these steps:
 - Deploy a pod or job that uses the service account and executes the Knavigator command, for example [test-job.yml](examples/knavigator/test-job.yml).
 
 ```bash
-kubectl apply -f docs/examples/knavigator/rbac.yaml
+kubectl apply -f docs/examples/knavigator/rbac.yml
 
 kubectl apply -f docs/examples/knavigator/test-job.yml
 ```
