@@ -143,3 +143,9 @@ tests:
             runAsUser: 65534
             seccompProfile:
               type: RuntimeDefault
+
+  - it: pulls the pinned image only when it is not on the node
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
