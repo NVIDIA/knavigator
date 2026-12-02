@@ -29,7 +29,7 @@ import (
 	"time"
 
 	"github.com/oklog/run"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	log "k8s.io/klog/v2"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
