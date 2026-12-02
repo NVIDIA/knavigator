@@ -27,7 +27,7 @@ import (
 	"slices"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // KubeConfig selects the kubeconfig file and context and sets the client's API rate limits.
