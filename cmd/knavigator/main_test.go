@@ -214,3 +214,8 @@ func TestValidateReportInterval(t *testing.T) {
 	args.reportEvery = time.Minute
 	require.NoError(t, validate(args))
 }
+
+func TestValidateBind(t *testing.T) {
+	args := &Args{workflow: "w.yml", speedup: 1, bind: "127.0.0.1"}
+	require.EqualError(t, validate(args), "'bind' requires 'port'")
+}
