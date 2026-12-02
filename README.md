@@ -31,7 +31,7 @@ To facilitate large-scale experiments without the overhead of running actual use
 
 ### Workflow
 
-Knavigator runs as a command that executes workflow files, as an HTTP server that accepts workflows, or as Go packages inside other programs. `knavigator -port <port>` starts the server: it takes a workflow in YAML as the body of a `POST /workflow` request, runs its tasks, and replies `200 OK` when they all succeed, or with an error status and message when one fails. `klient -address <url> -workflow <files>` sends workflow files to a running server.
+Knavigator runs as a command that executes workflow files, as an HTTP server that accepts workflows, or as Go packages inside other programs. `knavigator -port <port>` starts the server, on all interfaces unless you add `-bind 127.0.0.1`: it takes a workflow in YAML as the body of a `POST /workflow` request, runs its tasks, and replies `200 OK` when they all succeed, or with an error status and message when one fails. `klient -address <url> -workflow <files>` sends workflow files to a running server.
 
 In its standalone mode, Knavigator can be set up using a descriptive YAML file, where users specify the sequence of tasks to be executed. This mode is ideal for isolated testing scenarios where Knavigator operates independently.
 

@@ -45,7 +45,7 @@ func mainInternal() error {
 		return fmt.Errorf("missing 'address' argument")
 	}
 	if len(workflow) == 0 {
-		return fmt.Errorf("missing 'workload' argument")
+		return fmt.Errorf("missing 'workflow' argument")
 	}
 
 	workflows, err := config.NewFromPaths(workflow, vars)
