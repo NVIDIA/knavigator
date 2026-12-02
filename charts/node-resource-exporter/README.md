@@ -23,7 +23,7 @@ helm upgrade --install -n monitoring --create-namespace node-resource-exporter c
 |-----|------|---------|-------------|
 | `replicaCount` | integer | `1` | Deployment replicas, unless `autoscaling.enabled`. |
 | `image.repository` | string | `ghcr.io/nvidia/knavigator` | Image that holds the exporter binary. |
-| `image.pullPolicy` | string | `Always` | Image pull policy. |
+| `image.pullPolicy` | string | `IfNotPresent` | Image pull policy. |
 | `image.tag` | string | `ff4aeb1` | Image tag. Empty uses the chart `appVersion`. |
 | `imagePullSecrets` | list | `[]` | Pull secrets, each with a `name`. |
 | `nameOverride` | string | `""` | Replaces the chart name in resource names. |
