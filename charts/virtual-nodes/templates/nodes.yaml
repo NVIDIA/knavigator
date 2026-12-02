@@ -115,7 +115,7 @@ metadata:
     node.alpha.kubernetes.io/ttl: "0"
     kwok.x-k8s.io/node: fake
     {{- range $key, $value := $node.annotations }}
-    {{ $key }}: {{ tpl (toString $value) $ctx | quote }}
+    {{ $key | quote }}: {{ tpl (toString $value) $ctx | quote }}
     {{- end }}
   labels:
     beta.kubernetes.io/arch: amd64
@@ -126,7 +126,7 @@ metadata:
     kubernetes.io/role: agent
     node-role.kubernetes.io/agent: ""
     {{- range $key, $value := $labels }}
-    {{ $key }}: {{ tpl (toString $value) $ctx | quote }}
+    {{ $key | quote }}: {{ tpl (toString $value) $ctx | quote }}
     {{- end }}
     type: kwok
   name: virtual-{{ $node.type }}-{{ $suffix }}

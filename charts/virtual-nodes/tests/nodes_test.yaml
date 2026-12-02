@@ -206,6 +206,21 @@ tests:
           path: status.allocatable
           value: *gpu4
 
+  - it: quotes label and annotation keys so they cannot add documents
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          labels:
+            "a: b\n---\nkind: ClusterRoleBinding\nx": y
+          annotations:
+            "c: d\n---\nkind: ClusterRoleBinding\nx": y
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Node
+
   - it: adds labels and annotations, rendering every value as a string
     set:
       nodes:

@@ -36,6 +36,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8stypes "k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes"
 	log "k8s.io/klog/v2"
 
@@ -195,6 +196,16 @@ func (task *ConfigureTask) validate(params map[string]interface{}) error {
 	}
 
 	for _, node := range task.Nodes {
+		if len(validation.IsDNS1123Subdomain(node.Type)) != 0 {
+			return fmt.Errorf("%s: invalid node type %q: must be a DNS-1123 subdomain", task.ID(), node.Type)
+		}
+		for _, keys := range []map[string]string{node.Labels, node.Annotations} {
+			for key := range keys {
+				if len(validation.IsQualifiedName(key)) != 0 {
+					return fmt.Errorf("%s: invalid label or annotation key %q for node type %s", task.ID(), key, node.Type)
+				}
+			}
+		}
 		if node.Racks < 0 || node.Racks > node.Count {
 			return fmt.Errorf("%s: racks for node type %s must be between 0 and count", task.ID(), node.Type)
 		}
