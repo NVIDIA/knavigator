@@ -20,7 +20,7 @@ package engine
 import (
 	"fmt"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	"k8s.io/client-go/dynamic"
 )
 
