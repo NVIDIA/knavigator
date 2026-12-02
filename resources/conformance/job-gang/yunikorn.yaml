@@ -16,6 +16,12 @@
 name: conformance-job-gang-yunikorn
 description: a 3-pod gang with room for 2 pods places none with YuniKorn
 tasks:
+# YuniKorn keeps a finished application Completing for 30s. A rerun's pods would rejoin the
+# previous run's application and skip the gang placeholders.
+- id: previous-run
+  type: Sleep
+  params:
+    timeout: 35s
 - id: register
   type: RegisterObj
   params:

@@ -12,6 +12,16 @@ tests:
     asserts:
       - matchSnapshot: {}
 
+  - it: only lists nodes and pods
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: ["nodes", "pods"]
+              verbs: ["list"]
+        documentIndex: 0
+
   - it: follows a custom service account name
     set:
       serviceAccount:
