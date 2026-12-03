@@ -46,6 +46,7 @@ func TestPriority(t *testing.T) {
 		name string
 		tl   verdict.Timeline
 		want want
+		err  string
 	}{
 		{
 			name: "supported when the high-priority pod takes the first freed slot",
@@ -138,10 +139,33 @@ func TestPriority(t *testing.T) {
 				queued(30, 40, 50, 60)...), "priority", at(100)),
 			want: want{outcome: verdict.NotSupported, reason: "the high-priority job was never scheduled"},
 		},
+		{
+			// the high-priority job is submitted at 20 s, but q2 was already
+			// scheduled at 10 s: it never waited, so the scheduler had no choice
+			// to make and the probe did not set up a queue
+			name: "a queued job scheduled before the high-priority submission is a harness error",
+			tl: mustBuild(fixture("priority", append(queued(40, 10, 60, 70),
+				done("h0", "high", "n1", 20, 50, 50.5, 70))...), "priority", at(100)),
+			err: "queued job q2 was scheduled before job high was submitted, so it was never queued",
+		},
+		{
+			// q1 is scheduled at the instant the high-priority job is submitted
+			name: "a queued job scheduled at the high-priority submission is still judged",
+			tl: mustBuild(fixture("priority", append(queued(20, 40, 60, 70),
+				done("h0", "high", "n1", 20, 50, 50.5, 70))...), "priority", at(100)),
+			want: want{
+				outcome: verdict.Partial,
+				reason:  "2 of 4 queued lower-priority jobs were scheduled before the high-priority job",
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			v, err := verdict.Priority(tc.tl, params)
+			if tc.err != "" {
+				require.EqualError(t, err, tc.err)
+				return
+			}
 			require.NoError(t, err)
 			check(t, v, tc.want)
 		})
