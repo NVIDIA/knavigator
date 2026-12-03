@@ -21,7 +21,7 @@ Every scheduler replays the same [`run-trace.yaml`](workflows/run-trace.yaml) on
 | `workflows/config-volcano.yaml`, `templates/volcano/` | Volcano scheduler settings and job template |
 | `kwok-stage.yaml` | Completes each pod after its runtime, counted from the container start |
 | `kind.yaml` | A kind cluster with the controller-manager rate limit raised |
-| `presets/` | The smoke and high-pressure settings |
+| `presets/` | The smoke, high-pressure and one-hour pressure settings |
 
 slurm-bridge replays the same workflow from its own harness, `hack/benchmark/scale-trace` in the slurm-bridge repository.
 
@@ -134,3 +134,14 @@ PRESET=pressure ./scripts/benchmarks/scale-trace/run-kueue.sh -results ./results
 ```
 
 The same work arrives in half the time, so about twice as many jobs wait at the peak. That stresses how the scheduler sorts and scans a deep queue, the API load of a backlog, and whether small jobs still backfill around the drains. The trace digest changes, so compare pressure runs only with each other.
+
+### One hour under pressure
+
+`PRESET=pressure-512` runs the pressure arrivals on 512 nodes in real time. It asks how much work each scheduler finishes in the first hour of a deep queue. At 7 times speed, a scheduler's fixed delays per job count 7 times over against the runtimes; in real time they count at their true size. The fleet builds in a few minutes on a laptop-sized host.
+
+```bash
+PRESET=pressure-512 ./scripts/benchmarks/scale-trace/run-kueue.sh -results ./results-kueue-p512 \
+  -results.report-interval 60m -results.timeout 70m
+```
+
+`partial-001.json` holds the run at the one-hour mark: utilization, jobs started and finished, and the waits so far. Compare it across schedulers, not `results.json`, which stops at the timeout while jobs still wait. The training gangs add sizes of 128 and 256 nodes, a quarter and half of the fleet, so the trace has jobs of every size up to the drains. Compare these runs only with each other.
