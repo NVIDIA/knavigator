@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"sync"
@@ -227,11 +228,20 @@ func (p *Pusher) Start(snapshot func() []Pod, summarize func([]Pod) (Summary, er
 					}
 				}
 				if err := p.send(context.Background()); err != nil {
-					log.Warningf("Results: push to %s failed: %v", p.url, err)
+					log.Warningf("Results: push to %s failed: %v", redactURL(p.url), err)
 				}
 			}
 		}
 	}()
+}
+
+// redactURL hides the password in a URL such as http://user:pass@host, so logs never carry it.
+func redactURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "<invalid url>"
+	}
+	return u.Redacted()
 }
 
 // Stop ends the periodic pushes and waits for the last one to finish.
