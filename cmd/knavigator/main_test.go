@@ -46,6 +46,21 @@ func TestSubmittedJobs(t *testing.T) {
 		Class: "training", Trace: "b5a2887c4f7c"}}, submittedJobs(eng))
 }
 
+func TestEndedProbes(t *testing.T) {
+	eng, err := engine.New(nil, nil, true)
+	require.NoError(t, err)
+	require.Nil(t, endedProbes(eng), "no probe ended")
+
+	end := time.Date(2026, 12, 2, 10, 1, 40, 0, time.UTC)
+	require.NoError(t, eng.AddProbe(engine.Probe{Capability: "gang", Params: json.RawMessage(`{"size":2}`), WindowEnd: end}))
+	require.NoError(t, eng.AddProbe(engine.Probe{Capability: "priority", Params: json.RawMessage(`{}`), WindowEnd: end.Add(time.Minute)}))
+
+	require.Equal(t, []results.Probe{
+		{Capability: "gang", Params: json.RawMessage(`{"size":2}`), WindowEnd: end},
+		{Capability: "priority", Params: json.RawMessage(`{}`), WindowEnd: end.Add(time.Minute)},
+	}, endedProbes(eng))
+}
+
 func TestSpeedUp(t *testing.T) {
 	w := &config.Workflow{Tasks: []*config.Task{
 		{Type: "Sleep", Params: map[string]interface{}{"timeout": "2m"}},

@@ -211,6 +211,8 @@ func mainInternal() error {
 		// Ctrl+C during any other task, such as a trailing Sleep that returns nil, aborts the run.
 		runErr = ctx.Err()
 	}
+	// Finish and Abort both write probes.json, so a run that fails keeps the probes that ended before.
+	rec.SetProbes(endedProbes(eng))
 	if runErr == nil {
 		// Only a stopped SubmitTrace still owes results after Ctrl+C, so only it drains on a fresh context.
 		fctx := ctx
@@ -325,6 +327,15 @@ func submittedJobs(eng *engine.Eng) []results.Job {
 		}
 	}
 	return jobs
+}
+
+// endedProbes lists the probes that the workflows ended with EndProbe, for probes.json.
+func endedProbes(eng *engine.Eng) []results.Probe {
+	var probes []results.Probe
+	for _, p := range eng.Probes() {
+		probes = append(probes, results.Probe(p))
+	}
+	return probes
 }
 
 func aggregate(w io.Writer, pattern, baseline string) error {
