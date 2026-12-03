@@ -23,6 +23,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -261,6 +262,24 @@ func TestReportEveryWritesPartialFiles(t *testing.T) {
 		_, err := os.Stat(filepath.Join(dir, "partial-002.json"))
 		return err == nil
 	}, 5*time.Second, 20*time.Millisecond)
+}
+
+// A partial report that cannot be written is logged as an error, with the report number.
+func TestReportEveryLogsAFailedReportAsAnError(t *testing.T) {
+	logs := captureLog(t)
+	rec, err := Start(context.Background(), fake.NewSimpleClientset(), HarnessOptions{})
+	require.NoError(t, err)
+	defer rec.halt()
+
+	// A regular file where the directory should be makes every write fail.
+	blocker := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(blocker, nil, 0o600))
+	rec.ReportEvery(context.Background(), filepath.Join(blocker, "partial"), 50*time.Millisecond, func() []Job { return nil }, 1)
+
+	require.Eventually(t, func() bool {
+		return strings.Contains(logs.String(), "partial report")
+	}, 5*time.Second, 20*time.Millisecond)
+	require.Regexp(t, `(?m)^E.*"Results: partial report failed" err=".*not a directory" report=1$`, logs.String())
 }
 
 func TestAbortStopsPartialReports(t *testing.T) {
