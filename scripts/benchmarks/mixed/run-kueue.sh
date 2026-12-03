@@ -18,6 +18,20 @@ set -e
 
 REPO_HOME=$(readlink -f $(dirname $(readlink -f "$0"))/../../../)
 
+# KUBECTL targets the cluster that -kubeconfig and -kubectx name, as knavigator does.
+KUBECTL=(kubectl)
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case ${args[i]} in
+    -kubeconfig | --kubeconfig) KUBECTL+=(--kubeconfig "${args[i + 1]-}") ;;
+    -kubeconfig=* | --kubeconfig=*) KUBECTL+=(--kubeconfig "${args[i]#*=}") ;;
+    -kubectx | --kubectx) KUBECTL+=(--context "${args[i + 1]-}") ;;
+    -kubectx=* | --kubectx=*) KUBECTL+=(--context "${args[i]#*=}") ;;
+  esac
+done
+# SubmitObj keeps an existing ClusterQueue, so a quota from an earlier -var gpuQuota would stay.
+"${KUBECTL[@]}" delete clusterqueues.kueue.x-k8s.io team --ignore-not-found
+
 # The traces cover about a simulated day, so replay them 60 times faster by default.
 # TRACE=burst replays run-burst.yaml instead of run-mixed.yaml.
 $REPO_HOME/bin/knavigator -speedup 60 "$@" \
