@@ -93,7 +93,7 @@ func Parse(data []byte) (File, error) {
 
 // Load reads and validates the claims file at path.
 func Load(path string) (File, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- the claims file the caller names
 	if err != nil {
 		return File{}, err
 	}
