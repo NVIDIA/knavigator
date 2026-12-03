@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -70,6 +71,9 @@ type submitTraceTaskParams struct {
 	Classes []traceClass `yaml:"classes"`
 	// File: CSV trace to replay instead of generating jobs from Classes
 	File string `yaml:"file"`
+	// FairShareWeights: the share of the GPUs each account is owed, relative to the others; an
+	// account not listed weighs 1. Results report it next to each account's use.
+	FairShareWeights map[string]float64 `yaml:"fairShareWeights"`
 }
 
 type traceClass struct {
@@ -203,7 +207,6 @@ func (task *SubmitTraceTask) validate(params map[string]interface{}) error {
 		if task.trace, err = readTrace(task.File); err != nil {
 			return fmt.Errorf("%s: %w", task.ID(), err)
 		}
-		return nil
 	case len(task.Classes) == 0:
 		return fmt.Errorf("%s: must specify classes or file", task.ID())
 	}
@@ -226,7 +229,32 @@ func (task *SubmitTraceTask) validate(params map[string]interface{}) error {
 			}
 		}
 	}
+	return task.validateWeights()
+}
 
+// validateWeights rejects a weight outside the bounds of validWeight, and an account that no class or
+// file lists, such as a misspelled one, which would leave the real account at weight 1.
+func (task *SubmitTraceTask) validateWeights() error {
+	accounts := map[string]bool{}
+	for _, j := range task.trace {
+		accounts[j.Account] = true
+	}
+	for _, c := range task.Classes {
+		for _, a := range c.Accounts {
+			accounts[a.Name] = true
+		}
+		for _, a := range c.AccountSet.names() {
+			accounts[a] = true
+		}
+	}
+	for _, a := range slices.Sorted(maps.Keys(task.FairShareWeights)) {
+		if w := task.FairShareWeights[a]; !validWeight(w) {
+			return fmt.Errorf("%s: fairShareWeights gives account %q weight %g; it must be a number from 0.000001 to 1000000", task.ID(), a, w)
+		}
+		if !accounts[a] {
+			return fmt.Errorf("%s: fairShareWeights names account %q, which no class or file lists", task.ID(), a)
+		}
+	}
 	return nil
 }
 
@@ -712,6 +740,10 @@ func (task *SubmitTraceTask) jobParams(job traceJob) map[string]interface{} {
 	params["jobId"] = job.ID
 	params["class"] = job.Class
 	params["account"] = job.Account
+	params["fairShareWeight"] = 1.0
+	if w, ok := task.FairShareWeights[job.Account]; ok {
+		params["fairShareWeight"] = w
+	}
 	params["gangSize"] = job.GangSize
 	params["gpus"] = job.GPUs
 	params["priority"] = job.Priority

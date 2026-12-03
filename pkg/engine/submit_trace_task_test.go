@@ -545,3 +545,48 @@ func TestSubmitTraceHungCreateTimesOut(t *testing.T) {
 	require.ErrorIs(t, task.Exec(ctx), context.DeadlineExceeded)
 	require.Less(t, time.Since(start), 5*time.Second, "Ctrl+C returns once the in-flight Creates time out")
 }
+
+func TestFairShareWeights(t *testing.T) {
+	newTask := func() *SubmitTraceTask {
+		return &SubmitTraceTask{BaseTask: BaseTask{taskType: TaskSubmitTrace, taskID: "trace"}}
+	}
+	classes := []interface{}{map[string]interface{}{"name": "a", "jobs": 4, "arrivalInterval": 1,
+		"gpus": []int{1}, "runtime": map[string]interface{}{"max": 60},
+		"accounts": []interface{}{map[string]interface{}{"name": "research", "weight": 1}}},
+		map[string]interface{}{"name": "b", "jobs": 4, "arrivalInterval": 1,
+			"gpus": []int{1}, "runtime": map[string]interface{}{"max": 60},
+			"accountSet": map[string]interface{}{"prefix": "tenant-", "count": 2}}}
+	params := func(weights map[string]interface{}) map[string]interface{} {
+		return map[string]interface{}{"refTaskId": "job", "classes": classes, "fairShareWeights": weights}
+	}
+
+	require.NoError(t, newTask().validate(params(map[string]interface{}{"research": 2, "tenant-2": 0.5})))
+	// Map order changes from run to run; the error names the first unknown account in sorted order.
+	for range 20 {
+		require.EqualError(t, newTask().validate(params(map[string]interface{}{"research": 2, "trading-x": 1, "reserch": 1})),
+			`SubmitTrace/trace: fairShareWeights names account "reserch", which no class or file lists`)
+	}
+	for _, w := range []float64{0, -1, math.NaN(), math.Inf(1), 1.000001e6, 0.99e-6} {
+		require.EqualError(t, newTask().validate(params(map[string]interface{}{"tenant-1": w})),
+			fmt.Sprintf(`SubmitTrace/trace: fairShareWeights gives account "tenant-1" weight %g; it must be a number from 0.000001 to 1000000`, w))
+	}
+	require.NoError(t, newTask().validate(params(map[string]interface{}{"research": 1e6, "tenant-1": 1e-6})))
+
+	path := writeTrace(t, traceHeader+"2,research,0.200,120,8,2,100\n1,trading,0,60,1,1,0\n")
+	require.EqualError(t, newTask().validate(map[string]interface{}{"refTaskId": "job", "file": path,
+		"fairShareWeights": map[string]interface{}{"tenant-1": 1}}),
+		`SubmitTrace/trace: fairShareWeights names account "tenant-1", which no class or file lists`)
+	task := newTask()
+	require.NoError(t, task.validate(map[string]interface{}{"refTaskId": "job", "file": path,
+		"fairShareWeights": map[string]interface{}{"research": 3}}))
+	var mu sync.Mutex
+	got := map[int]interface{}{}
+	task.submitJob = func(_ context.Context, id int, params map[string]interface{}) error {
+		mu.Lock()
+		defer mu.Unlock()
+		got[id] = params["fairShareWeight"]
+		return nil
+	}
+	require.NoError(t, task.Exec(context.Background()))
+	require.Equal(t, map[int]interface{}{1: 1.0, 2: 3.0}, got, "an account not listed weighs 1")
+}
