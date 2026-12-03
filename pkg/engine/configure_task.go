@@ -122,7 +122,9 @@ type configmap struct {
 type priorityClass struct {
 	Name  string `yaml:"name"`
 	Value *int32 `yaml:"value,omitempty"`
-	Op    string `yaml:"op"`
+	// PreemptionPolicy is Never or PreemptLowerPriority (the default). Pods must match it.
+	PreemptionPolicy *corev1.PreemptionPolicy `yaml:"preemptionPolicy,omitempty"`
+	Op               string                   `yaml:"op"`
 }
 
 type deploymentRestart struct {
@@ -334,12 +336,15 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 				ObjectMeta: metav1.ObjectMeta{
 					Name: pc.Name,
 				},
-				Value: *pc.Value,
+				Value:            *pc.Value,
+				PreemptionPolicy: pc.PreemptionPolicy,
 			}
 
 			curObj, err := task.client.SchedulingV1().PriorityClasses().Get(ctx, pc.Name, metav1.GetOptions{})
 			if err == nil {
-				if curObj.Value == newObj.Value {
+				samePolicy := pc.PreemptionPolicy == nil ||
+					(curObj.PreemptionPolicy != nil && *curObj.PreemptionPolicy == *pc.PreemptionPolicy)
+				if curObj.Value == newObj.Value && samePolicy {
 					log.Infof("PriorityClass %s with value %d already exist", curObj.Name, curObj.Value)
 				} else {
 					log.Infof("Updating PriorityClass %s with value %d", newObj.Name, newObj.Value)

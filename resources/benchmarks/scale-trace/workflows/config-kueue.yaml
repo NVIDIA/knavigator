@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: config-kueue
+description: one Kueue queue sized to the fleet, without preemption
+tasks:
+- id: register-resource-flavor
+  type: RegisterObj
+  params:
+    template: resources/templates/kueue/resource-flavor.yaml
+- id: register-cluster-queue
+  type: RegisterObj
+  params:
+    template: resources/benchmarks/scale-trace/templates/kueue/cluster-queue.yaml
+- id: register-local-queue
+  type: RegisterObj
+  params:
+    template: resources/templates/kueue/local-queue.yaml
+- id: create-resource-flavor
+  type: SubmitObj
+  params:
+    refTaskId: register-resource-flavor
+    canExist: true
+    params: {name: scale-trace}
+# The quota is the fleet's capacity, 4096 nodes by default; set it to match BENCHMARK_NODES.
+# run-kueue.sh deletes the queue first, so a quota from an earlier fleet size does not stay.
+- id: create-cluster-queue
+  type: SubmitObj
+  params:
+    refTaskId: register-cluster-queue
+    canExist: true
+    params:
+      name: scale-trace
+      flavor: scale-trace
+      gpu: ${BENCHMARK_KUEUE_GPUS:-32768}
+- id: create-local-queue
+  type: SubmitObj
+  params:
+    refTaskId: register-local-queue
+    canExist: true
+    params:
+      name: scale-trace
+      namespace: ${BENCHMARK_NAMESPACE:-scale-trace}
+      clusterQueue: scale-trace
+# All-or-nothing admission without blockAdmission: a gang whose pods are not all ready in time
+# is requeued, and admission of other jobs does not wait for it.
+- id: configure
+  type: Configure
+  params:
+    configmaps:
+    - name: kueue-manager-config
+      namespace: kueue-system
+      op: create
+      data:
+        controller_manager_config.yaml: |
+          apiVersion: config.kueue.x-k8s.io/v1beta2
+          kind: Configuration
+          health:
+            healthProbeBindAddress: :8081
+          metrics:
+            bindAddress: :8443
+          webhook:
+            port: 9443
+          leaderElection:
+            leaderElect: true
+            resourceName: c1f6bfd2.kueue.x-k8s.io
+          clientConnection:
+            qps: 300
+            burst: 500
+          integrations:
+            frameworks:
+            - batch/job
+          waitForPodsReady:
+            timeout: 5m
+            blockAdmission: false
+            requeuingStrategy:
+              timestamp: Eviction
+              backoffLimitCount: null
+              backoffBaseSeconds: 60
+              backoffMaxSeconds: 3600
+    deploymentRestarts:
+    - namespace: kueue-system
+      name: kueue-controller-manager
+    timeout: 5m
