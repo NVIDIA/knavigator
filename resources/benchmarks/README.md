@@ -35,6 +35,32 @@ To run the benchmark test for Run:ai
 ./scripts/benchmarks/gang-scheduling/run-runai.sh
 ```
 
+### Gang Size Sweep
+
+The sweep asks how a scheduler handles many small gangs compared with a few very large ones. It follows the `GangScheduling` cases in Kubernetes `test/integration/scheduler_perf/podgroup/gangscheduling/performance-config.yaml`. Each shape submits 96 pods on the same 32 nodes, so only the gang size changes.
+
+| Shape | Workflow | Upstream case |
+|-------|----------|---------------|
+| 32 gangs of 3 pods | [`run-test-small-gangs.yaml`](gang-scheduling/workflows/run-test-small-gangs.yaml) | `5000Nodes_1000Gangs_3000Pods` |
+| 3 gangs of 32 pods | [`run-test-large-gangs.yaml`](gang-scheduling/workflows/run-test-large-gangs.yaml) | `5000Nodes_3Gangs_3000Pods_1000PerGroup` |
+
+The upstream test runs 3 gangs of 1000 pods on 5000 nodes. We scale that down to 3 gangs of 32 pods for three reasons:
+
+- Each pod takes a whole 8 GPU node, and the queues in `config-kueue.yaml` and `config-yunikorn.yaml` are sized for 32 nodes.
+- On KWOK, controller-manager QPS limits pod creation to about 7 pods per second. 3000 pods would take about 7 minutes to create, which would hide the scheduler time we want to measure. 96 pods take about 14 seconds.
+- A 32 pod gang fills the cluster, so the three large gangs run one at a time. That is the same pressure a 1000 pod gang puts on a 1000 node cluster.
+
+Small gangs leave 2 nodes idle in each wave, since 32 is not a multiple of 3.
+
+Each scheduler uses its native gang mechanism through its existing config workflow. Volcano, YuniKorn and Coscheduling use the plain files. Kueue uses the `-lw` files, which submit MPIJobs with one launcher and the rest as workers.
+
+```bash
+./bin/knavigator -workflow 'resources/benchmarks/gang-scheduling/workflows/{config-nodes.yaml,config-volcano.yaml,run-test-small-gangs.yaml}'
+./bin/knavigator -workflow 'resources/benchmarks/gang-scheduling/workflows/{config-nodes.yaml,config-kueue.yaml,run-test-large-gangs-lw.yaml}'
+```
+
+[`config-k8s.yaml`](gang-scheduling/workflows/config-k8s.yaml) runs the plain files on the default scheduler as a baseline. It uses the native `scheduling.k8s.io/v1alpha3` PodGroup from the same upstream test. That needs Kubernetes 1.37 or later, with the `GenericWorkload` feature gate on the API server and scheduler and `--runtime-config=scheduling.k8s.io/v1alpha3=true`.
+
 ## Mixed Trace Benchmark Test
 
 The mixed trace benchmarks replay a day of inference and training on 64 virtual GPU nodes with a [`SubmitTrace`](../../docs/task_management.md#submittrace) task. The classes compete for the same GPUs, so a run shows how a scheduler trades inference latency against gang progress. With `-results`, `wait_by_class` reports each class's wait separately.
