@@ -159,18 +159,18 @@ status:
     status: "True"
     type: Ready
   {{- range $condition := $node.conditions }}
-  - message: {{ $condition.message }}
-    reason: {{ $condition.reason }}
+  - message: {{ $condition.message | quote }}
+    reason: {{ $condition.reason | quote }}
     status: {{ $condition.status | quote }}
-    type: {{ $condition.type }}
+    type: {{ $condition.type | quote }}
   {{- end }}
   allocatable:
     {{- range $key, $value := $params.resources }}
-      {{ $key }}: {{ $value }}
+      {{ $key | quote }}: {{ $value | toJson }}
     {{- end }}
   capacity:
     {{- range $key, $value := $params.resources }}
-      {{ $key }}: {{ $value }}
+      {{ $key | quote }}: {{ $value | toJson }}
     {{- end }}
   nodeInfo:
     architecture: amd64

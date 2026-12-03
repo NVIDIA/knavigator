@@ -221,6 +221,36 @@ tests:
       - isKind:
           of: Node
 
+  - it: quotes condition fields so they cannot add documents
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          conditions:
+            - message: "a\n---\nkind: ClusterRoleBinding\nx: y"
+              reason: "b\n---\nkind: ClusterRoleBinding\nx: y"
+              status: "True"
+              type: "c\n---\nkind: ClusterRoleBinding\nx: y"
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Node
+
+  - it: quotes resource keys and values so they cannot add documents
+    set:
+      nodes:
+        - type: gpu4
+          count: 1
+          resources:
+            "a: b\n---\nkind: ClusterRoleBinding\nx": 1
+            example.com/thing: "1\n---\nkind: ClusterRoleBinding\nx: y"
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Node
+
   - it: adds labels and annotations, rendering every value as a string
     set:
       nodes:
