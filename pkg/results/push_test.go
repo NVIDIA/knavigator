@@ -39,7 +39,7 @@ func values(ss []sample) map[string]float64 {
 	out := map[string]float64{}
 	for _, s := range ss {
 		key := s.name
-		for _, l := range []string{"bucket", "gang_size", "priority", "class", "node_gpus", "free_gpus", "stat"} {
+		for _, l := range []string{"bucket", "gang_size", "priority", "class", "account", "node_gpus", "free_gpus", "stat"} {
 			if v, ok := s.labels[l]; ok {
 				key += "," + l + "=" + v
 			}
@@ -71,6 +71,10 @@ func TestSamples(t *testing.T) {
 		],
 		"wait_by_class": [
 			{"class": "inference", "jobs": 3, "slo_attainment": {"5m": 0.75}}
+		],
+		"share_by_account": [
+			{"account": "research", "weight": 2, "jobs": 3, "gpu_hours": 4, "share": 0.8},
+			{"account": "idle", "weight": 1, "jobs": 1, "gpu_hours": 0, "share": null}
 		]
 	}`), &tree))
 
@@ -91,6 +95,9 @@ func TestSamples(t *testing.T) {
 	require.Equal(t, 6.0, got["knavigator_jobs_by_gang_size_wait_sec,gang_size=8,stat=p95"])
 	require.Equal(t, 3.0, got["knavigator_wait_by_class_jobs,class=inference"])
 	require.Equal(t, 0.75, got["knavigator_wait_by_class_slo_attainment_5m,class=inference"])
+	require.Equal(t, 0.8, got["knavigator_share_by_account_share,account=research"])
+	require.Equal(t, 2.0, got["knavigator_share_by_account_weight,account=research"])
+	require.NotContains(t, got, "knavigator_share_by_account_share,account=idle")
 	require.NotContains(t, got, "knavigator_note")
 	require.NotContains(t, got, "knavigator_missing")
 }

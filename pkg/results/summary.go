@@ -57,6 +57,9 @@ type Job struct {
 	PodRegexp string // matches the full pod name
 	Class     string // the class the job was submitted with, if any
 	Trace     string // the traceDigest parameter the job was submitted with, if any
+	Account   string // the account the job was submitted with, if any
+	// Weight is the fairShareWeight parameter the job was submitted with; 0 when unset
+	Weight float64
 }
 
 // Stats holds durations in seconds.
@@ -91,6 +94,8 @@ type Summary struct {
 	JobsByGangSize []GangSize `json:"jobs_by_gang_size"`
 	// WaitByClass breaks job wait down by the class jobs were submitted with; empty without classes.
 	WaitByClass []ClassWait `json:"wait_by_class,omitempty"`
+	// ShareByAccount gives each account's share of the GPU-hours; empty without accounts.
+	ShareByAccount []AccountShare `json:"share_by_account,omitempty"`
 	// PodsEvicted counts pods deleted after they were placed and before they finished; schedulers
 	// preempt by deleting pods, and job controllers and cleanup do too.
 	PodsEvicted int `json:"pods_evicted"`
@@ -246,6 +251,7 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	s.SchedulingThroughput = schedulingThroughput(pods)
 	s.JobsByGangSize = byGangSize(pods, jobs, scheduled)
 	s.WaitByClass = byClass(jobs, waitOf, opt.Speedup)
+	s.ShareByAccount = byAccount(pods, jobs, end)
 	s.TraceDigest = traceDigests(jobs)
 	s.Sizes = sizeMetrics(pods, jobs, scheduled, end, opt)
 	s.Overbooking = overbooking(pods, opt.NodeGPUs, end)
@@ -292,6 +298,9 @@ func (s *Summary) ScaleTime(speedup float64) {
 		w.Mean *= speedup
 		w.P95 *= speedup
 		w.Max *= speedup
+	}
+	for i := range s.ShareByAccount {
+		s.ShareByAccount[i].GPUHours *= speedup
 	}
 }
 
