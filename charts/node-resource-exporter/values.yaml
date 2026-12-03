@@ -21,7 +21,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/nvidia/knavigator
-  pullPolicy: Always
+  pullPolicy: IfNotPresent
   # Overrides the image tag whose default is the chart appVersion.
   tag: ff4aeb1
 

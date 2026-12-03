@@ -29,7 +29,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
 )
@@ -189,7 +189,7 @@ func TestMainInternal(t *testing.T) {
 			// The message names the flag "workload"; the flag is -workflow.
 			name:    "missing -workflow",
 			args:    func(addr, _ string) []string { return []string{"-address", addr} },
-			wantErr: "missing 'workload' argument",
+			wantErr: "missing 'workflow' argument",
 		},
 		{
 			name:      "runs every workflow in order",

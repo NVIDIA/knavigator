@@ -21,15 +21,16 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/oklog/run"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	log "k8s.io/klog/v2"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
@@ -51,14 +52,15 @@ type WorkflowHandler struct {
 	eng *engine.Eng
 }
 
-// New returns a Server that listens on port and runs posted workflows with eng.
-func New(eng *engine.Eng, port int) *Server {
+// New returns a Server that listens on bind and port and runs posted workflows with eng.
+// An empty bind listens on all interfaces.
+func New(eng *engine.Eng, bind string, port int) *Server {
 	mux := http.NewServeMux()
 	mux.Handle("/workflow", &WorkflowHandler{eng: eng})
 
 	return &Server{
 		s: &http.Server{
-			Addr:              fmt.Sprintf(":%d", port),
+			Addr:              net.JoinHostPort(bind, strconv.Itoa(port)),
 			Handler:           mux,
 			ReadHeaderTimeout: readHeaderTimeout,
 		},

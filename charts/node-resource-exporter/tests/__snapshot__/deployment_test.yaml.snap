@@ -41,7 +41,7 @@ matches the default-values snapshot:
               command:
                 - /usr/local/bin/node-resource-exporter
               image: ghcr.io/nvidia/knavigator:ff4aeb1
-              imagePullPolicy: Always
+              imagePullPolicy: IfNotPresent
               name: node-resource-exporter
               ports:
                 - containerPort: 9090

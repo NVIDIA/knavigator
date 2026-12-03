@@ -27,7 +27,7 @@ import (
 	"net/url"
 	"os"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	"k8s.io/klog/v2"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
@@ -45,7 +45,7 @@ func mainInternal() error {
 		return fmt.Errorf("missing 'address' argument")
 	}
 	if len(workflow) == 0 {
-		return fmt.Errorf("missing 'workload' argument")
+		return fmt.Errorf("missing 'workflow' argument")
 	}
 
 	workflows, err := config.NewFromPaths(workflow, vars)
