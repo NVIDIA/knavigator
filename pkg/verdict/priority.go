@@ -49,7 +49,9 @@ func (p PriorityParams) validate() error {
 // Priority judges whether the high-priority job was scheduled ahead of the
 // queued lower-priority jobs. A queued job counts as ahead only when its
 // first pod was scheduled strictly before the high-priority job's first pod,
-// and counts once however many pods it has. Time to schedule runs
+// and counts once however many pods it has. A queued job scheduled before the
+// high-priority Job was submitted never waited, so the probe set up no queue
+// and Priority returns an error instead of a verdict. Time to schedule runs
 // from the high-priority Job's submission, so a queue that holds the job
 // before creating its pods is measured too.
 func Priority(t Timeline, p PriorityParams) (Verdict, error) {
@@ -81,8 +83,12 @@ func Priority(t Timeline, p PriorityParams) (Verdict, error) {
 	hs, ok := nthScheduled(high, 1)
 	// a queued job is ahead when its first pod was scheduled strictly first
 	before := 0
-	for _, ps := range byJob {
-		if first, sched := nthScheduled(ps, 1); sched && (!ok || first.Before(hs)) {
+	for i, ps := range byJob {
+		first, sched := nthScheduled(ps, 1)
+		if sched && first.Before(submitted) {
+			return Verdict{}, fmt.Errorf("queued job %s was scheduled before job %s was submitted, so it was never queued", p.QueuedJobs[i], p.HighJob)
+		}
+		if sched && (!ok || first.Before(hs)) {
 			before++
 		}
 	}
