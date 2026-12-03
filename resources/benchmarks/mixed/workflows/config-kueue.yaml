@@ -55,7 +55,7 @@ tasks:
       cpu: 64
       memory: 160Gi
       pods: 1024
-      gpu: 512
+      gpu: ${gpuQuota:-512}
 - id: create-local-queue
   type: SubmitObj
   params:
