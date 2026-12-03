@@ -249,7 +249,7 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	s.JobWaitSec = stats(jobWaits)
 	s.GangAssemblySec = stats(gangAssemblySec(pods, jobs))
 	s.SchedulingThroughput = schedulingThroughput(pods)
-	s.JobsByGangSize = byGangSize(pods, jobs, scheduled)
+	s.JobsByGangSize = byGangSize(pods, jobs, scheduled, end)
 	s.WaitByClass = byClass(jobs, waitOf, opt.Speedup)
 	s.ShareByAccount = byAccount(pods, jobs, end)
 	s.TraceDigest = traceDigests(jobs)
@@ -288,6 +288,7 @@ func (s *Summary) ScaleTime(speedup float64) {
 		w.Max *= speedup
 	}
 	for i := range s.JobsByGangSize {
+		s.JobsByGangSize[i].GPUHours *= speedup
 		w := &s.JobsByGangSize[i].WaitSec
 		w.Mean *= speedup
 		w.P95 *= speedup
