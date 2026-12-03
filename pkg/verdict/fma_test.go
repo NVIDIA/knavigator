@@ -75,7 +75,7 @@ func TestNoFusedMultiplyAdd(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// a library package with -o /dev/null writes nothing; the
 			// listing is replayed from the build cache when it is warm
-			cmd := exec.Command(goBin, "build", "-o", os.DevNull, "-gcflags=-S", ".")
+			cmd := exec.Command(goBin, "build", "-o", os.DevNull, "-gcflags=-S", ".") // #nosec G204 -- the go command from PATH, with fixed arguments
 			cmd.Env = append(os.Environ(), tc.env...)
 			out, err := cmd.CombinedOutput()
 			require.NoError(t, err, string(out))
