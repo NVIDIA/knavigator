@@ -281,7 +281,7 @@ func (r *Recorder) ReportEvery(ctx context.Context, dir string, interval time.Du
 				err = writeJSON(filepath.Join(dir, fmt.Sprintf("partial-%03d.json", n)), s)
 			}
 			if err != nil {
-				log.Warningf("Results: partial report %d failed: %v", n, err)
+				log.ErrorS(err, "Results: partial report failed", "report", n)
 			}
 		}
 	}()
