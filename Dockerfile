@@ -17,8 +17,8 @@ FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1
 
 RUN apt-get update && apt-get -y install --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/v3.19.0/scripts/get-helm-3 \
-    && chmod 700 get_helm.sh && ./get_helm.sh && rm get_helm.sh
+    && curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/v3.22.1/scripts/get-helm-3 \
+    && chmod 700 get_helm.sh && DESIRED_VERSION=v3.22.1 ./get_helm.sh && rm get_helm.sh
 
 WORKDIR /knavigator
 
