@@ -53,6 +53,15 @@ func TestUpdateNodesTask(t *testing.T) {
 			err:        "failed to parse parameters in UpdateNodes task update: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!bool `false` into []map[string]string",
 		},
 		{
+			name: "Case 3b: state without metadata, spec or status",
+			params: map[string]interface{}{
+				"selectors": []map[string]string{{"key1": "val1"}},
+				"state":     map[string]interface{}{"data": "x"},
+			},
+			simClients: true,
+			err:        "state must have metadata, spec or status; no other field is updated in UpdateNodes task update",
+		},
+		{
 			name: "Case 4: missing state parameters",
 			params: map[string]interface{}{
 				"selectors": []map[string]string{{"key1": "val1"}},

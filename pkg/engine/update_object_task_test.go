@@ -59,10 +59,19 @@ func TestNewUpdateObjTask(t *testing.T) {
 			err:        "UpdateObj/update: missing parameter 'refTaskId'",
 		},
 		{
+			name: "Case 2b: state without metadata, spec or status",
+			params: map[string]interface{}{
+				"refTaskId": 1,
+				"state":     map[string]interface{}{"data": map[string]interface{}{"a": "b"}},
+			},
+			simClients: true,
+			err:        "UpdateObj/update: state must have metadata, spec or status; no other field is updated",
+		},
+		{
 			name: "Case 3: missing task reference",
 			params: map[string]interface{}{
 				"refTaskId": 1,
-				"state":     map[string]interface{}{"a": "b"},
+				"state":     map[string]interface{}{"spec": map[string]interface{}{"a": "b"}},
 				"Timeout":   "5s",
 			},
 			simClients: true,
@@ -72,7 +81,7 @@ func TestNewUpdateObjTask(t *testing.T) {
 			name: "Case 4: valid input",
 			params: map[string]interface{}{
 				"refTaskId": 1,
-				"state":     map[string]interface{}{"a": "b"},
+				"state":     map[string]interface{}{"spec": map[string]interface{}{"a": "b"}},
 				"timeout":   "5s",
 			},
 			simClients: true,
@@ -85,7 +94,7 @@ func TestNewUpdateObjTask(t *testing.T) {
 					},
 					StateParams: StateParams{
 						RefTaskID: "1",
-						State:     map[string]interface{}{"a": "b"},
+						State:     map[string]interface{}{"spec": map[string]interface{}{"a": "b"}},
 						Timeout:   5 * time.Second,
 					},
 					client: testDynamicClient,
