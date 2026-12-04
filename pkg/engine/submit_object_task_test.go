@@ -29,6 +29,7 @@ import (
 	"text/template"
 
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
@@ -479,6 +480,75 @@ func TestSubmitObjTaskExecWithoutParams(t *testing.T) {
 	info, err := eng.GetObjInfo("submit")
 	require.NoError(t, err)
 	require.Len(t, info.Names, 2)
+}
+
+// Results group jobs by the account and weight that SubmitObj records, from SubmitTrace or from a
+// workflow, where YAML gives a whole number as an int. A weight outside 0.000001 to 1000000 fails.
+func TestSubmitObjRecordsAccount(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprint(w, `{"apiVersion":"g/v","kind":"Job","metadata":{"name":"placeholder","namespace":"default"}}`)
+	}))
+	defer ts.Close()
+	cfg := &rest.Config{Host: ts.URL, ContentConfig: rest.ContentConfig{GroupVersion: &schema.GroupVersion{Group: "g", Version: "v"}}}
+	client, err := dynamic.NewForConfig(cfg)
+	require.NoError(t, err)
+	eng, err := New(nil, nil, true)
+	require.NoError(t, err)
+	tpl := template.Must(template.New("job").Parse("apiVersion: g/v\nkind: Job\nmetadata:\n  name: {{._NAME_}}\n  namespace: default\nspec: {}\n"))
+	eng.objTypeMap["reg"] = &RegisterObjParams{
+		gvr:        []schema.GroupVersionResource{{Group: "g", Version: "v", Resource: "jobs"}},
+		objTpl:     []*template.Template{tpl},
+		NameFormat: "job{{._ENUM_}}",
+	}
+
+	for in, shown := range map[string]string{"0": "0", "-2": "-2", ".nan": "NaN", ".inf": "+Inf", "two": `"two"`, `"2"`: `"2"`,
+		"1000001": "1000001", "0.00000099": "9.9e-07"} {
+		var params map[string]interface{}
+		require.NoError(t, yaml.Unmarshal([]byte("refTaskId: reg\nparams: {fairShareWeight: "+in+"}"), &params))
+		_, err := newSubmitObjTask(client, eng, &config.Task{ID: "bad", Type: TaskSubmitObj, Params: params})
+		require.EqualError(t, err, "SubmitObj/bad: 'fairShareWeight' is "+shown+"; it must be a number from 0.000001 to 1000000")
+	}
+	for in, want := range map[string]float64{"2": 2, "1.5": 1.5, "1000000": 1e6, "0.000001": 1e-6} {
+		var params map[string]interface{}
+		require.NoError(t, yaml.Unmarshal([]byte("refTaskId: reg\nparams: {account: research, fairShareWeight: "+in+"}"), &params))
+		task, err := newSubmitObjTask(client, eng, &config.Task{ID: "submit-" + in, Type: TaskSubmitObj, Params: params})
+		require.NoError(t, err)
+		require.NoError(t, task.Exec(context.Background()))
+		info, err := eng.GetObjInfo("submit-" + in)
+		require.NoError(t, err)
+		require.Equal(t, "research", info.Account)
+		require.Equal(t, want, info.FairShareWeight, in)
+	}
+
+	plain, err := newSubmitObjTask(client, eng, &config.Task{ID: "plain", Type: TaskSubmitObj, Params: map[string]interface{}{"refTaskId": "reg"}})
+	require.NoError(t, err)
+	require.NoError(t, plain.Exec(context.Background()))
+	info, err := eng.GetObjInfo("plain")
+	require.NoError(t, err)
+	require.Equal(t, "", info.Account, "a job without an account stays out of share_by_account")
+	require.Zero(t, info.FairShareWeight)
+
+	var params map[string]interface{}
+	require.NoError(t, yaml.Unmarshal([]byte("refTaskId: reg\nparams: {account: 1001}"), &params))
+	numeric, err := newSubmitObjTask(client, eng, &config.Task{ID: "numeric", Type: TaskSubmitObj, Params: params})
+	require.NoError(t, err)
+	require.NoError(t, numeric.Exec(context.Background()))
+	info, err = eng.GetObjInfo("numeric")
+	require.NoError(t, err)
+	require.Equal(t, "1001", info.Account, "SubmitTrace gives the same account as text")
+
+	task := &SubmitObjTask{
+		BaseTask:            BaseTask{taskType: TaskSubmitObj, taskID: "trace-1"},
+		submitObjTaskParams: submitObjTaskParams{RefTaskID: "reg", Count: 1, Params: map[string]interface{}{"account": "batch", "fairShareWeight": 0.25}},
+		client:              client,
+		accessor:            eng,
+	}
+	require.NoError(t, task.Exec(context.Background()))
+	info, err = eng.GetObjInfo("trace-1")
+	require.NoError(t, err)
+	require.Equal(t, 0.25, info.FairShareWeight, "SubmitTrace passes a float")
 }
 
 func TestConvertMap(t *testing.T) {

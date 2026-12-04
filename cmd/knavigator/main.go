@@ -330,6 +330,8 @@ func submittedJobs(eng *engine.Eng) []results.Job {
 				PodRegexp: info.PodRegexp[i],
 				Class:     info.Class,
 				Trace:     info.Trace,
+				Account:   info.Account,
+				Weight:    info.FairShareWeight,
 			})
 		}
 	}

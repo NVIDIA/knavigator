@@ -111,8 +111,33 @@ func (task *SubmitObjTask) validate(params map[string]interface{}) error {
 	if task.Params == nil {
 		task.Params = make(map[string]interface{})
 	}
+	if _, err := fairShareWeight(task.Params); err != nil {
+		return fmt.Errorf("%s: %v", task.ID(), err)
+	}
 
 	return nil
+}
+
+// validWeight reports whether w is a fair-share weight results can use. Weights are relative, and
+// the bounds keep any sum of them finite and the ratio of any two at most 1e12.
+func validWeight(w float64) bool { return w >= 1e-6 && w <= 1e6 }
+
+// fairShareWeight reads the optional fairShareWeight parameter, 0 when unset. SubmitTrace sets a
+// float, and YAML gives a whole number as an int.
+func fairShareWeight(params map[string]interface{}) (float64, error) {
+	var w float64
+	switch v := params["fairShareWeight"].(type) {
+	case nil:
+		return 0, nil
+	case float64:
+		w = v
+	case int:
+		w = float64(v)
+	}
+	if !validWeight(w) {
+		return 0, fmt.Errorf("'fairShareWeight' is %#v; it must be a number from 0.000001 to 1000000", params["fairShareWeight"])
+	}
+	return w, nil
 }
 
 // Exec implements Runnable interface
@@ -162,6 +187,11 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 	info.Submitted = submitted
 	info.Class, _ = task.Params["class"].(string)
 	info.Trace, _ = task.Params["traceDigest"].(string)
+	// YAML gives a numeric account, such as a project code, as a number.
+	if a := task.Params["account"]; a != nil {
+		info.Account = fmt.Sprint(a)
+	}
+	info.FairShareWeight, _ = fairShareWeight(task.Params)
 	return task.accessor.SetObjInfo(task.taskID, info)
 }
 

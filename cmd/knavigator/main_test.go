@@ -42,11 +42,11 @@ func TestSubmittedJobs(t *testing.T) {
 	eng, err := engine.New(nil, nil, true)
 	require.NoError(t, err)
 	info := engine.NewObjInfo([]string{"job1"}, "default", nil, 2, "job1-.*")
-	info.Class, info.Trace = "training", "b5a2887c4f7c"
+	info.Class, info.Trace, info.Account, info.FairShareWeight = "training", "b5a2887c4f7c", "research", 2
 	require.NoError(t, eng.SetObjInfo("trace-1", info))
 
 	require.Equal(t, []results.Job{{Name: "default/job1", Namespace: "default", Pods: 2, PodRegexp: "job1-.*",
-		Class: "training", Trace: "b5a2887c4f7c"}}, submittedJobs(eng))
+		Class: "training", Trace: "b5a2887c4f7c", Account: "research", Weight: 2}}, submittedJobs(eng))
 }
 
 func TestEndedProbes(t *testing.T) {

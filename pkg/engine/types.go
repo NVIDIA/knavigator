@@ -118,6 +118,10 @@ type ObjInfo struct {
 	Class string
 	// Trace is the "traceDigest" parameter the object was submitted with, as SubmitTrace sets it
 	Trace string
+	// Account is the "account" parameter the object was submitted with, such as a SubmitTrace account
+	Account string
+	// FairShareWeight is the "fairShareWeight" parameter the object was submitted with; 0 when unset
+	FairShareWeight float64
 }
 
 // NewObjInfo creates new ObjInfo

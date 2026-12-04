@@ -16,7 +16,7 @@ Tasks are defined in a YAML format, in workflow files or in HTTP requests to the
 
 `SubmitTrace` generates a seeded workload from one or more job classes and submits each job from a registered template at its arrival time. Arrivals are Poisson and runtimes are log-normal. The `-speedup` flag divides both, so a trace of several hours can replay in minutes, and the results report the same factor (see [Time Compression](metrics.md#time-compression)). A `speedup` param in the task must match `-speedup`. The same `seed` and classes always give the same trace.
 
-Each job gets these template parameters on top of `params`: `jobId`, `class`, `account`, `gangSize`, `gpus`, `priority`, `runtime` (scaled, as a duration string), `timeLimitSeconds` and `timeLimitMinutes` (the scaled runtime times `timeLimitFactor`, rounded up), and `traceDigest`, which `-results` reports as `trace_digest`.
+Each job gets these template parameters on top of `params`: `jobId`, `class`, `account`, `fairShareWeight` (see [Accounts and arrival shapes](#accounts-and-arrival-shapes)), `gangSize`, `gpus`, `priority`, `runtime` (scaled, as a duration string), `timeLimitSeconds` and `timeLimitMinutes` (the scaled runtime times `timeLimitFactor`, rounded up), and `traceDigest`, which `-results` reports as `trace_digest`.
 
 ```yaml
 - id: trace
@@ -108,6 +108,8 @@ A class can split its jobs over many generated accounts instead of a fixed `acco
       runtime: {mu: 4.0, sigma: 0.8, max: 600}
       gpus: [1]
 ```
+
+`accounts` and `accountSet` shape demand: how much work each account submits. `fairShareWeights`, a task param next to `classes` or `file`, sets what each account is owed relative to the others, and `-results` reports it next to each account's use in `share_by_account` (see [Run Results](metrics.md#run-results)). `fairShareWeights: {research: 2, trading: 1}` owes `research` twice the share of `trading`. An account not listed weighs 1, so without `fairShareWeights` every account is owed the same. Each weight must be a number from 0.000001 to 1000000, and each name must be an account that a class or the file lists, so a misspelled one stops the workflow before the task submits a job. Each job gets its account's weight as the `fairShareWeight` template parameter. A plain `SubmitObj` can set `account` and `fairShareWeight` in its `params` too. The weights are not part of the trace, so they do not change `trace_digest`.
 
 ### Open-ended runs
 
