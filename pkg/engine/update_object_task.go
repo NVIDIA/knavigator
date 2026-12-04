@@ -53,6 +53,9 @@ func newUpdateObjTask(client *dynamic.DynamicClient, accessor ObjInfoAccessor, c
 	if err := task.validate(cfg.Params); err != nil {
 		return nil, err
 	}
+	if _, err := utils.NewPatchData(task.State); err != nil {
+		return nil, fmt.Errorf("%s: %w", task.ID(), err)
+	}
 
 	return task, nil
 }
