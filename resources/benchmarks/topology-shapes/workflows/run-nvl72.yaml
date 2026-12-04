@@ -1,0 +1,117 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: run-nvl72
+description: fill one NVLink domain, then a job one node too big for it, preferred and required
+tasks:
+# 54 pods of 2 GPUs and 100 CPUs, one on each occupier=gap node, as two need more than a node's 144
+# CPUs. Each of those nodes keeps room for one 2-GPU pod. A placement blind to topology takes them
+# first, across nvl2, nvl3 and nvl4.
+- id: occupier
+  type: SubmitObj
+  params:
+    refTaskId: register
+    params:
+      job: occupier
+      replicas: 54
+      gpu: 2
+      cpu: 100
+      ttl: 6m
+      occupier: gap
+- id: occupier-running
+  type: CheckPod
+  params:
+    refTaskId: occupier
+    status: Running
+    nodeLabels:
+      knavigator.nvidia.com/occupier: gap
+    timeout: 3m
+# n1, 36 pods of 2 GPUs, 72 GPUs, must share one NVLink domain and fills it exactly. Only nvl1 has
+# room (36); the others have room for 18. An empty -var n1_required=, n2_preferred= or
+# pending_required= drops that job's topology annotations.
+- id: n1
+  type: SubmitObj
+  params:
+    refTaskId: register
+    params:
+      job: n1-fill-domain
+      replicas: 36
+      gpu: 2
+      ttl: 30s
+      required: ${n1_required:-cloud.provider.com/topology-nvlink-domain}
+- id: n1-in-nvl1
+  type: CheckPod
+  params:
+    refTaskId: n1
+    status: Running
+    nodeLabels:
+      cloud.provider.com/topology-nvlink-domain: nvl1
+    timeout: 2m
+- id: n1-done
+  type: CheckPod
+  params:
+    refTaskId: n1
+    status: Succeeded
+    timeout: 2m
+- id: n1-settle
+  type: Sleep
+  params:
+    timeout: 10s
+# n2, 38 pods, 19 nodes' worth, prefers one NVLink domain: one node more than any domain holds, so
+# it must spill into a second. Falling back one level, only block1 has room (54); block2 has 36.
+- id: n2
+  type: SubmitObj
+  params:
+    refTaskId: register
+    params:
+      job: n2-spill-preferred
+      replicas: 38
+      gpu: 2
+      ttl: 30s
+      preferred: ${n2_preferred:-cloud.provider.com/topology-nvlink-domain}
+- id: n2-in-block1
+  type: CheckPod
+  params:
+    refTaskId: n2
+    status: Running
+    nodeLabels:
+      cloud.provider.com/topology-block: block1
+    timeout: 2m
+- id: occupier-held
+  type: CheckPod
+  params:
+    refTaskId: occupier
+    status: Running
+    nodeLabels:
+      knavigator.nvidia.com/occupier: gap
+- id: n2-done
+  type: CheckPod
+  params:
+    refTaskId: n2
+    status: Succeeded
+    timeout: 2m
+# The same 38 pods, now required to share one NVLink domain. No domain holds 38 even when empty,
+# while the cluster has room for 90 (nvl1 and 54 gap nodes). It must wait;
+# check-pending-kueue.yaml checks that it does.
+- id: pending
+  type: SubmitObj
+  params:
+    refTaskId: register-pending
+    params:
+      job: p-spill-required
+      replicas: 38
+      gpu: 2
+      ttl: 30s
+      required: ${pending_required:-cloud.provider.com/topology-nvlink-domain}
