@@ -20,7 +20,7 @@ CMD_DIR := ./cmd
 OUTPUT_DIR := ./bin
 
 IMAGE_REPO ?=ghcr.io/nvidia/knavigator
-GIT_REF =$(shell git rev-parse --abbrev-ref HEAD)
+GIT_REF =$(shell git rev-parse --abbrev-ref HEAD | tr / -)
 IMAGE_TAG ?=$(GIT_REF)
 
 # Minimum total statement coverage, in percent, that make verify-coverage
