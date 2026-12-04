@@ -40,6 +40,7 @@ func setupGauges(t *testing.T) {
 	nodeResourceRequests.Reset()
 	nodeResourceLimits.Reset()
 	nodeResourceOccupancy.Reset()
+	reported = map[string][]string{}
 }
 
 // family returns the named metric family from the default registry, or nil.
