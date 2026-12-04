@@ -63,6 +63,8 @@ type GenericObject struct {
 	TypeMeta `json:",inline" yaml:",inline"`
 	Metadata objectMeta  `json:"metadata" yaml:"metadata"`
 	Spec     interface{} `json:"spec" yaml:"spec"`
+	// Fields holds the other top-level fields of the object, such as the data of a ConfigMap.
+	Fields map[string]interface{} `json:"-" yaml:"-"`
 }
 
 // newSubmitObjTask initializes and returns SubmitObjTask
@@ -159,13 +161,15 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 	submitted := time.Now()
 	for n, arr := range objs {
 		for i, obj := range arr {
-			crd := &unstructured.Unstructured{
-				Object: map[string]interface{}{
-					"apiVersion": obj.APIVersion,
-					"kind":       obj.Kind,
-					"metadata":   obj.Metadata,
-					"spec":       obj.Spec,
-				},
+			crd := &unstructured.Unstructured{Object: map[string]interface{}{}}
+			for k, v := range obj.Fields {
+				crd.Object[k] = v
+			}
+			crd.Object["apiVersion"] = obj.APIVersion
+			crd.Object["kind"] = obj.Kind
+			crd.Object["metadata"] = obj.Metadata
+			if obj.Spec != nil {
+				crd.Object["spec"] = obj.Spec
 			}
 
 			if task.CanExist {
@@ -275,9 +279,26 @@ func (obj *GenericObject) UnmarshalYAML(unmarshal func(interface{}) error) error
 		return err
 	}
 
+	var all map[string]interface{}
+	if err = unmarshal(&all); err != nil {
+		return err
+	}
+
 	obj.TypeMeta = o.TypeMeta
 	obj.Metadata = o.Metadata
-	obj.Spec = convertMap(o.Spec)
+	if o.Spec != nil {
+		obj.Spec = convertMap(o.Spec)
+	}
+	for k, v := range all {
+		switch k {
+		case "apiVersion", "kind", "metadata", "spec":
+		default:
+			if obj.Fields == nil {
+				obj.Fields = map[string]interface{}{}
+			}
+			obj.Fields[k] = convertMap(v)
+		}
+	}
 	return nil
 }
 
