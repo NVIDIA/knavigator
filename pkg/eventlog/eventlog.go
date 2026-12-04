@@ -34,6 +34,17 @@ import (
 // SchemaVersion is the line format this package writes and accepts.
 const SchemaVersion = 1
 
+// LabelPrefix is the label prefix of the Scheduling Capabilities Suite (pkg/labels/labels.go). The
+// labels with it give a Pod or Job line its Probe, Job and Tenant.
+const LabelPrefix = "scs.arangogutierrez.github.io/"
+
+// The labels that give the Probe, Job and Tenant of a line.
+const (
+	ProbeLabel  = LabelPrefix + "probe"
+	JobLabel    = LabelPrefix + "job"
+	TenantLabel = LabelPrefix + "tenant"
+)
+
 // Transition names what changed about an object.
 type Transition string
 

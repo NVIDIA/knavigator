@@ -46,3 +46,12 @@ func TestSyncMap(t *testing.T) {
 	m.Delete(5)
 	require.Equal(t, []interface{}{7}, m.Keys())
 }
+
+func TestSyncMapString(t *testing.T) {
+	m := NewSyncMap()
+	require.Equal(t, "map[]", m.String())
+
+	m.Set("a", 1)
+	m.Set("b", 2)
+	require.Equal(t, "map[a:1 b:2]", m.String())
+}

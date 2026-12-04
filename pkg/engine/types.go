@@ -19,6 +19,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"text/template"
 	"time"
@@ -39,6 +40,7 @@ const (
 	TaskUpdateNodes    = "UpdateNodes"
 	TaskSleep          = "Sleep"
 	TaskPause          = "Pause"
+	TaskEndProbe       = "EndProbe"
 
 	OpCreate    = "create"
 	OpDelete    = "delete"
@@ -145,4 +147,21 @@ type ObjInfoAccessor interface {
 type CleanupInfo struct {
 	Enabled bool
 	Timeout time.Duration
+}
+
+// Probe is a capability probe that a workflow ended with EndProbe. -results writes the probes of the
+// run to probes.json.
+type Probe struct {
+	// Capability is the name of the probe, the value of the probe label on its Jobs and pods.
+	Capability string
+	// Params are the probe's parameters as JSON, for the verdict code to decode.
+	Params json.RawMessage
+	// WindowEnd is the end of the probe's evidence window, in UTC on the host's clock.
+	WindowEnd time.Time
+}
+
+// ProbeAdder records the probes that the workflows end.
+type ProbeAdder interface {
+	// AddProbe records a probe. It fails when a probe with the same capability ended before.
+	AddProbe(Probe) error
 }

@@ -18,12 +18,17 @@
 package engine
 
 import (
+	"context"
+	"regexp"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	v1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
+	"github.com/NVIDIA/knavigator/pkg/utils"
 )
 
 func TestCheckPodParams(t *testing.T) {
@@ -134,4 +139,50 @@ func TestCheckPodParams(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestVerifyPod(t *testing.T) {
+	pod := func(name string, phase v1.PodPhase) *v1.Pod {
+		return &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name}, Status: v1.PodStatus{Phase: phase}}
+	}
+	re := []*regexp.Regexp{regexp.MustCompile(`^job-`)}
+	newTask := func() *CheckPodTask {
+		return &CheckPodTask{
+			BaseTask:           BaseTask{taskType: TaskCheckPod, taskID: "check"},
+			checkPodTaskParams: checkPodTaskParams{Status: string(v1.PodRunning)},
+		}
+	}
+
+	t.Run("rejects an object that is not a pod", func(t *testing.T) {
+		errs := make(chan error, 1)
+		newTask().verifyPod(context.Background(), re, utils.NewSyncMap(), 1, "pod", errs)
+		require.EqualError(t, <-errs, "CheckPod/check: unexpected object type string, expected *v1.Pod")
+	})
+
+	t.Run("ignores pods that do not match or have another status", func(t *testing.T) {
+		errs := make(chan error, 1)
+		podMap := utils.NewSyncMap()
+		task := newTask()
+		task.verifyPod(context.Background(), re, podMap, 1, pod("other-0", v1.PodRunning), errs)
+		task.verifyPod(context.Background(), re, podMap, 1, pod("job-0", v1.PodPending), errs)
+		require.Empty(t, errs)
+		require.Zero(t, podMap.Size())
+	})
+
+	t.Run("reports success once, when every pod is counted", func(t *testing.T) {
+		errs := make(chan error, 3)
+		podMap := utils.NewSyncMap()
+		task := newTask()
+		task.verifyPod(context.Background(), re, podMap, 2, pod("job-0", v1.PodRunning), errs)
+		task.verifyPod(context.Background(), re, podMap, 2, pod("job-0", v1.PodRunning), errs)
+		require.Empty(t, errs)
+		require.Equal(t, 1, podMap.Size())
+
+		task.verifyPod(context.Background(), re, podMap, 2, pod("job-1", v1.PodRunning), errs)
+		require.Len(t, errs, 1)
+		require.NoError(t, <-errs)
+
+		task.verifyPod(context.Background(), re, podMap, 2, pod("job-1", v1.PodRunning), errs)
+		require.Empty(t, errs)
+	})
 }
