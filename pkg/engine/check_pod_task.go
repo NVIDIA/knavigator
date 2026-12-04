@@ -181,7 +181,8 @@ func (task *CheckPodTask) watchPods(ctx context.Context, info *ObjInfo) error {
 
 	podMap := utils.NewSyncMap()
 
-	errs := make(chan error)
+	// One slot: the first result is the one watchPods returns. Later handlers must not block on it.
+	errs := make(chan error, 1)
 
 	factory := informers.NewSharedInformerFactoryWithOptions(task.client, 30*time.Second, informers.WithNamespace(info.Namespace))
 	defer factory.Shutdown()
@@ -204,7 +205,7 @@ func (task *CheckPodTask) watchPods(ctx context.Context, info *ObjInfo) error {
 	go func() {
 		list, err := task.client.CoreV1().Pods(info.Namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			errs <- fmt.Errorf("%s: failed to list pods: %v", task.ID(), err)
+			report(errs, fmt.Errorf("%s: failed to list pods: %v", task.ID(), err))
 			return
 		}
 		for i := range list.Items {
@@ -244,10 +245,19 @@ func (task *CheckPodTask) verifyLabels(ctx context.Context, pod *v1.Pod) error {
 	return nil
 }
 
+// report sends err unless the channel is full. watchPods reads only the first result and then
+// returns, so a later send would block its goroutine for good.
+func report(errs chan<- error, err error) {
+	select {
+	case errs <- err:
+	default:
+	}
+}
+
 func (task *CheckPodTask) verifyPod(ctx context.Context, re []*regexp.Regexp, podMap *utils.SyncMap, count int, obj interface{}, errs chan error) {
 	pod, ok := obj.(*v1.Pod)
 	if !ok {
-		errs <- fmt.Errorf("%s: unexpected object type %T, expected *v1.Pod", task.ID(), obj)
+		report(errs, fmt.Errorf("%s: unexpected object type %T, expected *v1.Pod", task.ID(), obj))
 		return
 	}
 
@@ -263,12 +273,12 @@ func (task *CheckPodTask) verifyPod(ctx context.Context, re []*regexp.Regexp, po
 				return
 			}
 			if err := task.verifyLabels(ctx, pod); err != nil {
-				errs <- err
+				report(errs, err)
 				return
 			}
 			if sz := podMap.Set(pod.Name, true); sz == count {
 				log.Infof("Accounted for all pods")
-				errs <- nil
+				report(errs, nil)
 				return
 			}
 		}

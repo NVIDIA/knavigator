@@ -19,6 +19,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"testing"
 	"time"
@@ -185,4 +186,33 @@ func TestVerifyPod(t *testing.T) {
 		task.verifyPod(context.Background(), re, podMap, 2, pod("job-1", v1.PodRunning), errs)
 		require.Empty(t, errs)
 	})
+}
+
+// watchPods reads one result and returns, so a handler that reports after that must not block.
+func TestVerifyPodDoesNotBlockOnAFullChannel(t *testing.T) {
+	re := []*regexp.Regexp{regexp.MustCompile(`^job-`)}
+	task := &CheckPodTask{
+		BaseTask:           BaseTask{taskType: TaskCheckPod, taskID: "check"},
+		checkPodTaskParams: checkPodTaskParams{Status: string(v1.PodRunning)},
+	}
+	running := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "job-0"}, Status: v1.PodStatus{Phase: v1.PodRunning}}
+
+	for name, obj := range map[string]interface{}{"an error": "not a pod", "success": running} {
+		t.Run(name, func(t *testing.T) {
+			errs := make(chan error, 1)
+			errs <- errors.New("first result")
+
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				task.verifyPod(context.Background(), re, utils.NewSyncMap(), 1, obj, errs)
+			}()
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("verifyPod blocked on a full channel")
+			}
+			require.EqualError(t, <-errs, "first result", "the first result is kept")
+		})
+	}
 }
