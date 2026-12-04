@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: run-starvation
+description: submit high-priority cloggers that never fit, then check that victims still start
+tasks:
+# Each clogger asks for 16 GPUs on 8-GPU nodes, so no node can ever hold one.
+- id: cloggers
+  type: SubmitObj
+  params:
+    refTaskId: register-clogger
+    count: ${cloggers:-100}
+    params:
+      gpus: 16
+      priorityClass: starvation-clogger
+      ttl: 1m
+# Stands in for the upstream barrier: give the scheduler time to try every clogger at least once.
+- id: settle
+  type: Sleep
+  params:
+    timeout: ${settle:-30s}
+- id: victims
+  type: SubmitObj
+  params:
+    refTaskId: register
+    count: ${victims:-50}
+    params:
+      gpus: 1
+      priorityClass: starvation-victim
+      ttl: 2m
+- id: victims-placed
+  type: CheckPod
+  params:
+    refTaskId: victims
+    status: Running
+    timeout: ${timeout:-5m}
+# Cloggers never finish, so remove them to let -results see the run drain.
+- id: remove-cloggers
+  type: DeleteObj
+  params:
+    refTaskId: cloggers

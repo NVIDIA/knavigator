@@ -88,6 +88,35 @@ PRESET=smoke ./scripts/benchmarks/scale-trace/run-kueue.sh -results ./results-ku
 ./scripts/benchmarks/scale-trace/run-kueue.sh -results ./results-kueue -results.timeout 240m
 ```
 
+## Starvation Benchmark Test
+
+The starvation benchmark checks whether work that cannot fit holds back work that can. It is modeled on the `StarvationIndependent` test in Kubernetes scheduler_perf, [`test/integration/scheduler_perf/starvation/performance-config.yaml`](https://github.com/kubernetes/kubernetes/blob/master/test/integration/scheduler_perf/starvation/performance-config.yaml). Upstream checks this for kube-scheduler. We run the same idea against batch schedulers.
+
+The [workflow](starvation/workflows/run-test.yaml) runs on 10 virtual nodes with 8 GPUs each. It submits 100 "clogger" jobs at priority 1000. Each clogger asks for 16 GPUs, so no node can ever hold one. After 30 seconds it submits 50 "victim" jobs at priority 0, one GPU each. The fleet has room for every victim. A scheduler passes when it places all victims while the cloggers still wait.
+
+The cloggers fail to fit for a real reason on every scheduler, not through a scheduler setting. Priority comes from two PriorityClasses, `starvation-clogger` and `starvation-victim`, set on each job the way that scheduler reads priority. Volcano reads the job and pod `priorityClassName`. Kueue takes the workload priority from the pod template's priority class. Each scheduler keeps the queue setup the other benchmarks use.
+
+Kueue admits by quota, not by node fit, unless Topology Aware Scheduling is on. A clogger fits the 80 GPU ClusterQueue quota, so Kueue admits the first clogger. Its pod waits in kube-scheduler, and `waitForPodsReady` with `blockAdmission` stops Kueue from admitting anything else until it evicts that clogger after 5 minutes. The waiting cloggers then outrank the victims for the freed quota. On Kueue this run measures admission, not kube-scheduler's queue.
+
+Volcano fails too. Its enqueue action moves cloggers to `Inqueue` until their GPU requests fill the queue, so 5 of them hold all 80 GPUs. Their pods never fit, so the reservation never frees, and the victims stay `Pending`.
+
+#### Example
+
+```bash
+./scripts/benchmarks/starvation/run-kueue.sh -results ./results-kueue
+./scripts/benchmarks/starvation/run-volcano.sh -results ./results-volcano
+```
+
+Each count and limit is a workflow variable: `-var cloggers=100`, `-var victims=50`, `-var settle=30s` (the pause before the victims arrive) and `-var timeout=5m`. Upstream's performance case uses 10000 cloggers and 500 victims on 10000 nodes.
+
+#### Reading the Results
+
+- Pass or fail is the `victims-placed` CheckPod task. It fails the run when any victim is not Running within `timeout`. A failed run exits with an error and writes no results, so raise `timeout` to measure the wait on a scheduler that misses it.
+- With `-results`, `job_wait_sec` is the victims' wait, from submission to placement. Cloggers declare no pod name format, so they are not counted as jobs. The workflow deletes them at the end so the run can drain.
+- `pods_unscheduled` counts the clogger pods that were created. `idle_waiting_gpu_hours` includes the GPUs the cloggers ask for, so it means little here.
+
+KWOK and the controller manager's client QPS bound the absolute numbers. The Job controller creates each pod at the controller manager's QPS (20 by default), and KWOK moves pods through their stages at its own rate. Compare schedulers on the same cluster setup, and do not read the seconds as scheduler latency alone.
+
 ## Scaling Benchmark Test
 
 The scaling benchmark workflow operates on 700 virtual GPU nodes with tho workflows. The first [workflow](scaling/workflows/run-test-multi.yaml) submits is a job with 700 replicas, the second [workflow](scaling/workflows/run-test-single.yaml) submits a batch of 700 single-node jobs.
