@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -47,6 +48,7 @@ type Eng struct {
 	discoveryClient *discovery.DiscoveryClient
 	objTypeMap      map[string]*RegisterObjParams
 	objInfoMap      map[string]*ObjInfo
+	probes          []Probe
 	cleanup         *CleanupInfo
 }
 
@@ -190,6 +192,18 @@ func (eng *Eng) GetTask(cfg *config.Task) (Runnable, error) {
 	case TaskSleep:
 		return newSleepTask(cfg)
 
+	case TaskEndProbe:
+		task, err := newEndProbeTask(eng.k8sClient, eng, cfg)
+		if err != nil {
+			return nil, err
+		}
+		// Fail a second probe of a capability before it waits. AddProbe checks again, because
+		// requests to the server can end the same capability at the same time.
+		if err := eng.checkProbeNew(task.Capability); err != nil {
+			return nil, fmt.Errorf("%s: %w", task.ID(), err)
+		}
+		return task, nil
+
 	case TaskPause:
 		return newPauseTask(cfg), nil
 
@@ -272,6 +286,36 @@ func (eng *Eng) ObjInfos() map[string]*ObjInfo {
 	return infos
 }
 
+// AddProbe implements ProbeAdder interface and records an ended probe. Two probes with the same
+// capability would read the same events, so the second one is an error.
+func (eng *Eng) AddProbe(probe Probe) error {
+	eng.mutex.Lock()
+	defer eng.mutex.Unlock()
+
+	if err := eng.checkProbeNew(probe.Capability); err != nil {
+		return err
+	}
+	eng.probes = append(eng.probes, probe)
+
+	return nil
+}
+
+// checkProbeNew fails when a probe of the capability already ended in this run. The caller holds eng.mutex.
+func (eng *Eng) checkProbeNew(capability string) error {
+	if slices.ContainsFunc(eng.probes, func(p Probe) bool { return p.Capability == capability }) {
+		return fmt.Errorf("probe %q already ended in this run", capability)
+	}
+	return nil
+}
+
+// Probes returns the ended probes, in the order they ended
+func (eng *Eng) Probes() []Probe {
+	eng.mutex.Lock()
+	defer eng.mutex.Unlock()
+
+	return slices.Clone(eng.probes)
+}
+
 func execRunnable(ctx context.Context, r Runnable) error {
 	id := r.ID()
 	log.Infof("Starting task %s", id)
@@ -291,6 +335,12 @@ func execRunnable(ctx context.Context, r Runnable) error {
 // Reset re-initializes engine and deletes the remaining objects
 func (eng *Eng) Reset(ctx context.Context) error {
 	log.Infof("Reset Engine")
+
+	// The probes belong to one run. The server runs each request on this engine, so a later request
+	// may end the same capability again. With -results, main reads the probes before Reset.
+	eng.mutex.Lock()
+	eng.probes = nil
+	eng.mutex.Unlock()
 
 	if eng.cleanup == nil || !eng.cleanup.Enabled {
 		return nil
@@ -322,7 +372,7 @@ func (eng *Eng) DeleteAllObjects(ctx context.Context) {
 		PropagationPolicy: &deletePolicy,
 	}
 
-	for _, objInfo := range eng.objInfoMap {
+	for _, objInfo := range eng.ObjInfos() {
 		ns := objInfo.Namespace
 		for _, name := range objInfo.Names {
 			for i := range objInfo.GVR {

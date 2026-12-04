@@ -164,6 +164,61 @@ func TestNewSubmitTraceTask(t *testing.T) {
 	require.Equal(t, 1.0, task.Speedup)
 }
 
+func TestSubmitTraceValidateErrors(t *testing.T) {
+	class := func(extra map[string]interface{}) []interface{} {
+		c := map[string]interface{}{"name": "a", "jobs": 1, "arrivalInterval": 1,
+			"gpus": []int{1}, "runtime": map[string]interface{}{"max": 60}}
+		for k, v := range extra {
+			c[k] = v
+		}
+		return []interface{}{c}
+	}
+
+	testCases := []struct {
+		name   string
+		params map[string]interface{}
+		err    string
+	}{
+		{
+			name:   "missing refTaskId",
+			params: map[string]interface{}{"classes": class(nil)},
+			err:    "SubmitTrace/trace: must specify refTaskId",
+		},
+		{
+			name:   "negative speedup",
+			params: map[string]interface{}{"refTaskId": "job", "speedup": -1, "classes": class(nil)},
+			err:    "SubmitTrace/trace: 'speedup' and 'timeLimitFactor' must be positive",
+		},
+		{
+			name:   "negative timeLimitFactor",
+			params: map[string]interface{}{"refTaskId": "job", "timeLimitFactor": -1, "classes": class(nil)},
+			err:    "SubmitTrace/trace: 'speedup' and 'timeLimitFactor' must be positive",
+		},
+		{
+			name:   "classes and file together",
+			params: map[string]interface{}{"refTaskId": "job", "file": "trace.csv", "classes": class(nil)},
+			err:    "SubmitTrace/trace: specify either classes or file, not both",
+		},
+		{
+			name:   "gangFraction without gangSizes",
+			params: map[string]interface{}{"refTaskId": "job", "classes": class(map[string]interface{}{"gangFraction": 0.5})},
+			err:    `SubmitTrace/trace: class "a" has gangFraction but no gangSizes`,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			task := &SubmitTraceTask{BaseTask: BaseTask{taskType: TaskSubmitTrace, taskID: "trace"}}
+			require.EqualError(t, task.validate(tc.params), tc.err)
+		})
+	}
+
+	task := &SubmitTraceTask{BaseTask: BaseTask{taskType: TaskSubmitTrace, taskID: "trace"}}
+	require.NoError(t, task.validate(map[string]interface{}{"refTaskId": "job", "classes": class(nil)}))
+	require.Equal(t, 1.0, task.Speedup)
+	require.Equal(t, 1.0, task.TimeLimitFactor)
+}
+
 func slowTraceTask(submit func(ctx context.Context, id int, params map[string]interface{}) error) *SubmitTraceTask {
 	class := traceClass{Name: "a", Jobs: 3, ArrivalInterval: 0.004, GPUs: []int{1}}
 	class.Runtime.Mu, class.Runtime.Max = 1, 10

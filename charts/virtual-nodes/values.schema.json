@@ -29,7 +29,8 @@
       "properties": {
         "type": {
           "description": "Node type: dgxa100.40g, dgxa100.80g and dgxh100.80g have predefined resources; any other name is a custom type.",
-          "type": "string"
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
         },
         "count": {
           "description": "Number of nodes of this type.",

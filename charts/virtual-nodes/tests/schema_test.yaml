@@ -266,3 +266,11 @@ tests:
             values don't meet the specifications of the schema(s) in the following chart(s):
             virtual-nodes:
             - at '/nodes/0/taints': got object, want array
+
+  - it: rejects a node type that is not a DNS name
+    set:
+      nodes:
+        - type: "gpu4\nkind: Node"
+          count: 1
+    asserts:
+      - failedTemplate: {}

@@ -10,6 +10,7 @@ Tasks are defined in a YAML format, in workflow files or in HTTP requests to the
 - Check the spec and status of pods
 - Run PromQL query
 - Sleep for a specified duration
+- End a capability probe for `probes.json`
 
 ## SubmitTrace
 
@@ -134,3 +135,31 @@ Virtual nodes exist as soon as `ConfigureNodes` returns, but a scheduler may not
     status: Running
     timeout: 5m
 ```
+
+## EndProbe
+
+`EndProbe` closes the evidence window of a capability probe of the Scheduling Capabilities Suite. With `-results`, Knavigator writes each ended probe to `probes.json`. See [Probes](metrics.md#probes).
+
+```yaml
+- id: gang-end
+  type: EndProbe
+  params:
+    capability: gang
+    params:
+      jobs: [gang-a, gang-b]
+      size: 2
+      grace_sec: 5
+    timeout: 5m
+```
+
+- `capability` is the name of the probe. It must be a valid label value. Put the same name in the `scs.arangogutierrez.github.io/probe` label of the Jobs and pods of the probe, because the verdict reads only the events that have this label.
+- `params` are the parameters of the probe. The task needs them. Knavigator writes them to `probes.json` and does not check them. Put quotes around a value that looks like a date, such as `"2026-01-01"`. Without quotes, YAML reads it as a time, and `probes.json` gets `"2026-01-01T00:00:00Z"`.
+- `timeout` is optional. With it, the task first waits until each `batch/v1` Job with the probe label of `capability` is Complete or Failed, in all namespaces, for at most `timeout`. When the timeout passes, the task does not fail. It closes the window, and a job that did not finish is evidence for the verdict. If no Job has the label, for example because the scheduler puts the label only on pods or on its own job kind, the task waits the full `timeout`. A Job that its `ttlSecondsAfterFinished` deletes before the task sees it does not count. `-speedup` does not change `timeout`.
+
+Then the task waits 2 seconds, so that the results watch sees the last change of the probe. Then it records the time as the end of the evidence window. `-speedup` does not change the wait. Two `EndProbe` tasks with the same `capability` in one run give an error, because both probes would read the same events. The second task gives the error before it waits. With `-results`, one run is all the workflows of the command. Without `-results`, each workflow is one run. In server mode, each request is one run. Requests that run at the same time share the probes, so the second `EndProbe` of a capability can give this error. Send probe requests one at a time.
+
+Put `EndProbe` after the last wait of the probe and before each task that deletes the objects of the probe. Do not use a `CheckPod` task to wait for the probe. A `CheckPod` task that times out stops the workflow, and the probe then has no entry in `probes.json`. Use the `timeout` of `EndProbe` when the jobs of the probe finish, for example when they wait in a queue for an unknown time. Use `Sleep` before `EndProbe` for a fixed observation time.
+
+A probe Job line takes its job from the name of the Job. For probe jobs in a `SubmitTrace`, give each probe job its own class and name the probe objects after the class with `nameFormat`. Then the Job name and the `job` label of its pods are the same. One `nameFormat` names the objects of all classes of the template. If other classes have more than one job, use a Go template condition on `.class` that gives each probe object its class and each other object a number, such as `job{{._ENUM_}}`.
+
+The templates in this repository do not set the Suite labels. For a probe, use a template that sets the `probe`, `job` and `tenant` labels on the Job and on its pod template. See [Event Log](metrics.md#event-log).

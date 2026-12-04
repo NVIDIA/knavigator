@@ -48,6 +48,15 @@ matches the default-values snapshot:
                   name: metrics
                   protocol: TCP
               resources: {}
-              securityContext: {}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+                runAsUser: 65534
+                seccompProfile:
+                  type: RuntimeDefault
           securityContext: {}
           serviceAccountName: nre-node-resource-exporter

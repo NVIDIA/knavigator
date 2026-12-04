@@ -24,6 +24,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -32,6 +33,7 @@ import (
 	"github.com/prometheus/common/expfmt"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/types"
+	log "k8s.io/klog/v2"
 )
 
 // values flattens samples into "name{labels}" -> value.
@@ -276,4 +278,23 @@ func TestRecorderAbort(t *testing.T) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	requireState(t, srv, stateComplete)
+}
+
+// A failed push logs the gateway URL, which must not carry the password.
+func TestPusherLogHidesPassword(t *testing.T) {
+	out := captureLog(t)
+	ts := httptest.NewServer(http.NotFoundHandler())
+	gw := strings.Replace(ts.URL, "http://", "http://user:s3cret@", 1)
+	ts.Close()
+	p := NewPusher(gw, "r3")
+
+	p.Start(func() []Pod { return nil }, nil, 10*time.Millisecond)
+	require.Eventually(t, func() bool {
+		log.Flush()
+		return strings.Contains(out.String(), "failed")
+	}, 5*time.Second, 10*time.Millisecond)
+	p.Stop()
+
+	require.NotContains(t, out.String(), "s3cret")
+	require.Contains(t, out.String(), "user:xxxxx@")
 }

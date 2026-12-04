@@ -130,6 +130,20 @@ tests:
           path: spec.template.spec.serviceAccountName
           value: default
 
+  - it: runs as non-root with a locked-down container by default
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile:
+              type: RuntimeDefault
+
   - it: pulls the pinned image only when it is not on the node
     asserts:
       - equal:

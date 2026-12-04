@@ -40,7 +40,7 @@ helm upgrade --install -n monitoring --create-namespace node-resource-exporter c
 | `podAnnotations` | map | `{}` | Pod annotations. |
 | `podLabels` | map | `{}` | Extra pod labels. |
 | `podSecurityContext` | object | `{}` | Pod `securityContext`. |
-| `securityContext` | object | `{}` | Container `securityContext`. |
+| `securityContext` | object | non-root user 65534, read-only root filesystem, no privilege escalation, all capabilities dropped, `RuntimeDefault` seccomp | Container `securityContext`. Set it to `{}` or your own values to override the default. |
 | `service.type` | string | `ClusterIP` | Service type. |
 | `service.port` | integer | `8080` | Service port, forwarded to the metrics port. |
 | `ingress.enabled` | boolean | `false` | Create an Ingress. |

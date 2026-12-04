@@ -84,6 +84,26 @@ func TestNewConfigureTask(t *testing.T) {
 			err: "Configure/configure: resource slice for node type dgx8 must have a driver and positive devices",
 		},
 		{
+			name:       "Case 4b1: Node type that is not a DNS name",
+			simClients: true,
+			params: map[string]interface{}{
+				"timeout": "1m",
+				"nodes":   []interface{}{map[string]interface{}{"type": "dgx8\nkind: Node", "count": 1}},
+			},
+			err: "Configure/configure: invalid node type \"dgx8\\nkind: Node\": must be a DNS-1123 subdomain",
+		},
+		{
+			name:       "Case 4b2: Label key that is not a qualified name",
+			simClients: true,
+			params: map[string]interface{}{
+				"timeout": "1m",
+				"nodes": []interface{}{map[string]interface{}{
+					"type": "dgx8", "count": 1, "labels": map[string]interface{}{"a: b\nkind: Node": "x"},
+				}},
+			},
+			err: "Configure/configure: invalid label or annotation key \"a: b\\nkind: Node\" for node type dgx8",
+		},
+		{
 			name:       "Case 4c: More racks than nodes",
 			simClients: true,
 			params: map[string]interface{}{

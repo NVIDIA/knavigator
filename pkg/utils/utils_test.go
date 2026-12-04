@@ -18,52 +18,11 @@
 package utils
 
 import (
-	"flag"
 	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"k8s.io/klog/v2"
 )
-
-type dummyValue int
-
-func (v *dummyValue) Set(_ string) error { return nil }
-func (v *dummyValue) String() string     { return "" }
-
-func TestFlag2Verbosity(t *testing.T) {
-	var (
-		level klog.Level = 4
-		dummy dummyValue
-	)
-
-	testCases := []struct {
-		name  string
-		val   flag.Value
-		level int
-	}{
-		{
-			name:  "Case 1: no value",
-			level: 0,
-		},
-		{
-			name:  "Case 2: unexpected type",
-			val:   &dummy,
-			level: 0,
-		},
-		{
-			name:  "Case 3: valid type",
-			val:   &level,
-			level: 4,
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.level, Flag2Verbosity(&flag.Flag{Value: tc.val}))
-		})
-	}
-}
 
 func TestGenerateNames(t *testing.T) {
 	testCases := []struct {

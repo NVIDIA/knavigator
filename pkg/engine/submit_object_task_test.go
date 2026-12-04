@@ -549,4 +549,32 @@ func TestSubmitObjRecordsAccount(t *testing.T) {
 	info, err = eng.GetObjInfo("trace-1")
 	require.NoError(t, err)
 	require.Equal(t, 0.25, info.FairShareWeight, "SubmitTrace passes a float")
+func TestConvertMap(t *testing.T) {
+	in := map[interface{}]interface{}{
+		"name": "a",
+		1:      "int key",
+		"list": []interface{}{
+			map[interface{}]interface{}{"x": true},
+			"plain",
+		},
+		"nested": map[string]interface{}{
+			"inner": map[interface{}]interface{}{"y": 2},
+		},
+	}
+
+	want := map[string]interface{}{
+		"name": "a",
+		"1":    "int key",
+		"list": []interface{}{
+			map[string]interface{}{"x": true},
+			"plain",
+		},
+		"nested": map[string]interface{}{
+			"inner": map[string]interface{}{"y": 2},
+		},
+	}
+
+	require.Equal(t, want, convertMap(in))
+	require.Equal(t, "text", convertMap("text"))
+	require.Nil(t, convertMap(nil))
 }

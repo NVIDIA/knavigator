@@ -5,12 +5,13 @@ Moreover, Knavigator's functionality relies on a Prometheus server  to execute t
 
 ## Run Results
 
-The `-results <dir>` flag records every pod that requests `nvidia.com/gpu`, or GPUs through the `gpu.nvidia.com` DRA DeviceClass (`deviceclass.resource.kubernetes.io/gpu.nvidia.com`), while the workflows run. After the last workflow, Knavigator waits for the submitted jobs to finish (up to `-results.timeout`, default 1h) and writes five files:
+The `-results <dir>` flag records every pod that requests `nvidia.com/gpu`, or GPUs through the `gpu.nvidia.com` DRA DeviceClass (`deviceclass.resource.kubernetes.io/gpu.nvidia.com`), while the workflows run. After the last workflow, Knavigator waits for the submitted jobs to finish (up to `-results.timeout`, default 1h) and writes six files:
 
 - `timeline.csv`: one row per pod with its job, node, GPUs, phase, and created, scheduled and finished times.
 - `results.json`: failed pods, makespan, GPU-hours, GPU utilization against allocatable GPUs, pods never scheduled, jobs started, and mean, p95 and max wait for pods and jobs.
 - `events.csv`: warning events and every eviction or preemption event (`Preempted`, `Preempting`, `Evict`, `Evicted`) since the run started, up to 10000. It shows why a scheduler left work waiting or removed pods.
 - `events.jsonl`: each change of a labeled Pod or Job during the run, one JSON object per line, in the event log format of the Scheduling Capabilities Suite. Knavigator writes it during the run, through a buffer, so a process that is killed can lose the last lines. See [Event Log](#event-log).
+- `probes.json`: each capability probe that a workflow ended with `EndProbe`, with its parameters and the end of its evidence window. See [Probes](#probes).
 - `manifest.json`: what ran and where, so that you can keep runs that differ out of one pool. See [Run Manifest](#run-manifest).
 
 `results.json` also reports preemption. `pods_evicted` counts pods deleted after they were placed and before they finished. Schedulers preempt by deleting pods, and job controllers and cleanup delete pods too, so compare it with `preemption_events`, the number of `Preempted` and `Evict` events (one per removed pod). `jobs_evicted` counts jobs that lost a pod this way, and `evicted_gpu_hours` is the GPU time those pods had already used. `evictions_by_priority` groups the evicted pods by the victim's pod priority (`priority`, `pods`, `jobs`, `gpu_hours`), so you can see who a scheduler evicts. `jobs_evicted_again` counts jobs that lost more pods than they have, meaning at least one pod was evicted twice, and `max_evictions_per_job` is the most evictions any one job suffered, with a whole gang evicted at once counting once. `timeline.csv` gains a `priority` column. `binding_gap_gpu_hours` is GPU time that gang pods held while the rest of their gang had not yet been bound, so the gang could not start. `wasted_gpu_hours` is `evicted_gpu_hours` plus `binding_gap_gpu_hours`. `idle_waiting_gpu_hours` is a separate measure of unused capacity: GPU time that sat idle while pods were waiting for GPUs (at each moment, the smaller of the idle GPUs and the GPUs the waiting pods request). All three follow `-speedup`.
@@ -54,9 +55,19 @@ Known limits:
 - At the end of the run, Knavigator waits only for pods that request GPUs. A labeled pod without GPUs that still runs then has no later lines.
 - A scheduler that preempts by deleting pods gives `deleted`, not `preempted`.
 
+### Probes
+
+`probes.json` follows the probe format of the Scheduling Capabilities Suite (`verdict.Probe`), so the Suite's tools can read it with `events.jsonl`. It is a list with one entry for each `EndProbe` task of the run, in the order that the tasks ran. See [EndProbe](task_management.md#endprobe).
+
+- `capability`: the name of the probe. The verdict reads only the `events.jsonl` lines that have this name in `probe`.
+- `params`: the `params` of the `EndProbe` task, as JSON. Knavigator does not check them.
+- `window_end`: when the `EndProbe` task ended, in UTC on the host's clock, as `observed_at` in `events.jsonl`. The verdict ignores the lines after this time, so the cleanup of a probe does not change its verdict.
+
+A run that ends no probe writes an empty list. Knavigator removes an old `probes.json` when the run starts. If the run stops early, for example because a task fails, Knavigator still writes `probes.json` with the probes that ended before the stop, as the Suite does. The Suite's tools can then judge these probes from `events.jsonl`. Such a run has no `manifest.json`. If Knavigator cannot write `probes.json`, the run fails and writes no `manifest.json`, because the Suite cannot read `events.jsonl` without `probes.json`.
+
 ### Run Manifest
 
-`manifest.json` follows the manifest format of the Scheduling Capabilities Suite. Knavigator removes an old `manifest.json` when the run starts, and writes the new one after the other four files. As a result, a directory that has a `manifest.json` holds a complete set. `run_id` is the name of the directory, so give each run its own directory.
+`manifest.json` follows the manifest format of the Scheduling Capabilities Suite. Knavigator removes an old `manifest.json` when the run starts, and writes the new one after the other five files. As a result, a directory that has a `manifest.json` holds a complete set. `run_id` is the name of the directory, so give each run its own directory.
 
 - `schema`: 1.
 - `run_id`: the name of the `-results` directory. Pushed metrics carry `-results.run` instead, so to give a pushed run one ID, set `-results.run` to the name of the directory.
