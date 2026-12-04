@@ -435,6 +435,55 @@ func TestSubmitObjTaskExecCanExistContinues(t *testing.T) {
 	require.Equal(t, "b5a2887c4f7c", info.Trace, "results read the trace digest from the task info")
 }
 
+// Cleanup deletes what ObjInfos lists, so objects created before a failed Create must be listed.
+func TestSubmitObjTaskExecTracksObjectsCreatedBeforeAFailure(t *testing.T) {
+	const jobJSON = `{"apiVersion":"g/v","kind":"Job","metadata":{"name":"placeholder","namespace":"default"}}`
+	var posts int
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`)
+			return
+		}
+		posts++
+		if posts == 2 {
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"InternalError","code":500}`)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprint(w, jobJSON)
+	}))
+	defer ts.Close()
+
+	cfg := &rest.Config{Host: ts.URL, ContentConfig: rest.ContentConfig{GroupVersion: &schema.GroupVersion{Group: "g", Version: "v"}}}
+	client, err := dynamic.NewForConfig(cfg)
+	require.NoError(t, err)
+
+	eng, err := New(nil, nil, true)
+	require.NoError(t, err)
+	tpl := template.Must(template.New("job").Parse("apiVersion: g/v\nkind: Job\nmetadata:\n  name: {{._NAME_}}\n  namespace: default\nspec: {}\n"))
+	eng.objTypeMap["reg"] = &RegisterObjParams{
+		gvr:        []schema.GroupVersionResource{{Group: "g", Version: "v", Resource: "jobs"}},
+		objTpl:     []*template.Template{tpl},
+		NameFormat: "job{{._ENUM_}}",
+	}
+
+	task := &SubmitObjTask{
+		BaseTask:            BaseTask{taskType: TaskSubmitObj, taskID: "submit"},
+		submitObjTaskParams: submitObjTaskParams{RefTaskID: "reg", Count: 3, Params: map[string]interface{}{}},
+		client:              client,
+		accessor:            eng,
+	}
+	require.ErrorContains(t, task.Exec(context.Background()), "failed to create resource")
+
+	info, err := eng.GetObjInfo("submit")
+	require.NoError(t, err, "the objects created before the failure are tracked")
+	require.Len(t, info.Names, 2, "the created object and the one that failed")
+	require.Equal(t, "default", info.Namespace)
+}
+
 // A task without a 'params' map must still submit objects whose names come
 // from nameFormat, since generating the names adds _ENUM_ to the params.
 func TestSubmitObjTaskExecWithoutParams(t *testing.T) {
