@@ -258,6 +258,19 @@ func TestValidateReportInterval(t *testing.T) {
 	require.NoError(t, validate(args))
 }
 
+func TestValidatePushInterval(t *testing.T) {
+	args := &Args{workflow: "w.yml", speedup: 1, results: "out", pushURL: "http://pushgateway:9091"}
+	for _, bad := range []time.Duration{0, -time.Second} {
+		args.pushEvery = bad
+		require.EqualError(t, validate(args), "'results.push-interval' must be positive", bad.String())
+	}
+	args.pushEvery = time.Second
+	require.NoError(t, validate(args))
+
+	args.pushURL, args.pushEvery = "", 0
+	require.NoError(t, validate(args), "the interval is not used without a Pushgateway")
+}
+
 func TestValidateBind(t *testing.T) {
 	args := &Args{workflow: "w.yml", speedup: 1, bind: "127.0.0.1"}
 	require.EqualError(t, validate(args), "'bind' requires 'port'")
