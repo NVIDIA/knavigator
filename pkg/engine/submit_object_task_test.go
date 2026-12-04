@@ -549,6 +549,8 @@ func TestSubmitObjRecordsAccount(t *testing.T) {
 	info, err = eng.GetObjInfo("trace-1")
 	require.NoError(t, err)
 	require.Equal(t, 0.25, info.FairShareWeight, "SubmitTrace passes a float")
+}
+
 func TestConvertMap(t *testing.T) {
 	in := map[interface{}]interface{}{
 		"name": "a",
