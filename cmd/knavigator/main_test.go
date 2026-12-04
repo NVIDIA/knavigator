@@ -21,7 +21,9 @@ import (
 	"time"
 
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -29,6 +31,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
 	"github.com/NVIDIA/knavigator/pkg/engine"
@@ -59,6 +62,31 @@ func TestEndedProbes(t *testing.T) {
 		{Capability: "gang", Params: json.RawMessage(`{"size":2}`), WindowEnd: end},
 		{Capability: "priority", Params: json.RawMessage(`{}`), WindowEnd: end.Add(time.Minute)},
 	}, endedProbes(eng))
+}
+
+// A run whose task fails still writes probes.json with the probes that ended before the failure,
+// and no manifest.json.
+func TestWriteResultsAfterFailedTask(t *testing.T) {
+	eng, err := engine.New(nil, nil, true)
+	require.NoError(t, err)
+	end := time.Date(2026, 12, 2, 10, 1, 40, 0, time.UTC)
+	require.NoError(t, eng.AddProbe(engine.Probe{Capability: "gang", Params: json.RawMessage(`{"size":2}`), WindowEnd: end}))
+
+	dir := filepath.Join(t.TempDir(), "run-1")
+	rec, err := results.Start(context.Background(), fake.NewSimpleClientset(), results.HarnessOptions{Dir: dir})
+	require.NoError(t, err)
+	failed := errors.New("CheckPod/running: timed out")
+	require.ErrorIs(t, writeResults(context.Background(), eng, rec, &Args{results: dir}, failed, false), failed)
+
+	data, err := os.ReadFile(filepath.Join(dir, "probes.json")) // #nosec G304 -- a file the test wrote under t.TempDir
+	require.NoError(t, err)
+	var probes []results.Probe
+	require.NoError(t, json.Unmarshal(data, &probes))
+	require.Len(t, probes, 1)
+	require.Equal(t, "gang", probes[0].Capability)
+	require.JSONEq(t, `{"size":2}`, string(probes[0].Params))
+	require.True(t, end.Equal(probes[0].WindowEnd))
+	require.NoFileExists(t, filepath.Join(dir, "manifest.json"))
 }
 
 func TestSpeedUp(t *testing.T) {

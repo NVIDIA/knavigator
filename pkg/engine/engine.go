@@ -193,7 +193,16 @@ func (eng *Eng) GetTask(cfg *config.Task) (Runnable, error) {
 		return newSleepTask(cfg)
 
 	case TaskEndProbe:
-		return newEndProbeTask(eng.k8sClient, eng, cfg)
+		task, err := newEndProbeTask(eng.k8sClient, eng, cfg)
+		if err != nil {
+			return nil, err
+		}
+		// Fail a second probe of a capability before it waits. AddProbe checks again, because
+		// requests to the server can end the same capability at the same time.
+		if err := eng.checkProbeNew(task.Capability); err != nil {
+			return nil, fmt.Errorf("%s: %w", task.ID(), err)
+		}
+		return task, nil
 
 	case TaskPause:
 		return newPauseTask(cfg), nil
@@ -283,13 +292,19 @@ func (eng *Eng) AddProbe(probe Probe) error {
 	eng.mutex.Lock()
 	defer eng.mutex.Unlock()
 
-	for _, p := range eng.probes {
-		if p.Capability == probe.Capability {
-			return fmt.Errorf("probe %q already ended in this run", probe.Capability)
-		}
+	if err := eng.checkProbeNew(probe.Capability); err != nil {
+		return err
 	}
 	eng.probes = append(eng.probes, probe)
 
+	return nil
+}
+
+// checkProbeNew fails when a probe of the capability already ended in this run. The caller holds eng.mutex.
+func (eng *Eng) checkProbeNew(capability string) error {
+	if slices.ContainsFunc(eng.probes, func(p Probe) bool { return p.Capability == capability }) {
+		return fmt.Errorf("probe %q already ended in this run", capability)
+	}
 	return nil
 }
 

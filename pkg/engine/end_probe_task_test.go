@@ -141,6 +141,21 @@ func TestEndProbeExec(t *testing.T) {
 	require.Len(t, eng.Probes(), 2)
 }
 
+// A second probe of a capability fails when the engine builds the task, so it does not wait for its
+// Jobs first.
+func TestEndProbeDuplicateFailsBeforeWait(t *testing.T) {
+	shortSettle(t, time.Millisecond)
+	eng, err := New(nil, nil, false)
+	require.NoError(t, err)
+	require.NoError(t, eng.RunTask(context.Background(), endProbe("gang")))
+
+	again := endProbe("gang")
+	again.Params["timeout"] = "1m"
+	_, err = eng.GetTask(again)
+	require.EqualError(t, err, `EndProbe/gang: probe "gang" already ended in this run`)
+	require.Len(t, eng.Probes(), 1)
+}
+
 // A run stopped during the settle time records no probe.
 func TestEndProbeStopped(t *testing.T) {
 	shortSettle(t, time.Minute)

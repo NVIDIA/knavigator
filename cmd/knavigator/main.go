@@ -207,6 +207,17 @@ func mainInternal() error {
 	if rec == nil {
 		return runErr
 	}
+	runErr = writeResults(ctx, eng, rec, &args, runErr, stopped)
+	// Cleanup waits for the results so running pods are recorded before they are deleted.
+	if err := eng.Reset(context.WithoutCancel(ctx)); runErr == nil {
+		runErr = err
+	}
+	return runErr
+}
+
+// writeResults ends the recorder after the workflows: Finish after a run that succeeded or was
+// stopped, Abort after one that failed. It returns the error of the run.
+func writeResults(ctx context.Context, eng *engine.Eng, rec *results.Recorder, args *Args, runErr error, stopped bool) error {
 	if runErr == nil && !stopped && ctx.Err() != nil {
 		// Ctrl+C during any other task, such as a trailing Sleep that returns nil, aborts the run.
 		runErr = ctx.Err()
@@ -223,10 +234,6 @@ func mainInternal() error {
 	}
 	if runErr != nil {
 		rec.Abort()
-	}
-	// Cleanup waits for the results so running pods are recorded before they are deleted.
-	if err := eng.Reset(context.WithoutCancel(ctx)); runErr == nil {
-		runErr = err
 	}
 	return runErr
 }
