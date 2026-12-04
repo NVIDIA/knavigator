@@ -342,6 +342,15 @@ func (eng *Eng) Reset(ctx context.Context) error {
 	eng.probes = nil
 	eng.mutex.Unlock()
 
+	// The registered types and submitted objects belong to one run too. A later run that reuses a
+	// task ID would otherwise fail with a duplicate.
+	defer func() {
+		eng.mutex.Lock()
+		clear(eng.objTypeMap)
+		clear(eng.objInfoMap)
+		eng.mutex.Unlock()
+	}()
+
 	if eng.cleanup == nil || !eng.cleanup.Enabled {
 		return nil
 	}
