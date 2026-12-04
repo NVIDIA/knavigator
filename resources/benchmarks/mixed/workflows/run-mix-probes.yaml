@@ -119,7 +119,7 @@ tasks:
       gpus: [8]
       priorities: [500]
 # The gangs can still wait in the queue when the trace ends, so each probe's window stays open until
-# its Jobs finish, for at most 10 minutes.
+# its Jobs finish. The EndProbes run one after the other, each waiting at most 10 minutes.
 - id: gang-end
   type: EndProbe
   params:
