@@ -40,13 +40,13 @@ func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, name
 	start := time.Now()
 	nodeResources, err := getNodeResourceMap(ctx, client, namespace)
 	if err != nil {
-		log.Infof("ERROR: %v", err)
+		log.ErrorS(err, "Cannot read pod resources")
 		return
 	}
 
 	nodes, err := client.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
 	if err != nil {
-		log.Infof("ERROR: failed to list the nodes: %v", err)
+		log.ErrorS(err, "Cannot list the nodes")
 		return
 	}
 
@@ -94,7 +94,7 @@ func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, name
 			nodeResourceLimits.WithLabelValues(labelValues...).Set(val)
 		}
 	}
-	log.V(4).Infof("Reporting cycle took %s", time.Since(start).String())
+	log.V(4).InfoS("Reporting cycle done", "duration", time.Since(start))
 }
 
 func getNodeResourceMap(ctx context.Context, kubeClient *kubernetes.Clientset, namespace string) (map[string]*resourceList, error) {
@@ -102,7 +102,7 @@ func getNodeResourceMap(ctx context.Context, kubeClient *kubernetes.Clientset, n
 	if err != nil {
 		return nil, fmt.Errorf("failed to list the pods: %w", err)
 	}
-	log.V(4).Infof("Found %d pods in %q namespace", len(pods.Items), namespace)
+	log.V(4).InfoS("Found pods", "count", len(pods.Items), "namespace", namespace)
 
 	nodeResources := make(map[string]*resourceList)
 	for _, pod := range pods.Items {
@@ -123,7 +123,7 @@ func getNodeResourceMap(ctx context.Context, kubeClient *kubernetes.Clientset, n
 		}
 	}
 
-	log.V(4).Infof("Created resource map for %d nodes", len(nodeResources))
+	log.V(4).InfoS("Created resource map", "nodes", len(nodeResources))
 	return nodeResources, nil
 }
 
