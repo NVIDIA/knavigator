@@ -20,6 +20,7 @@ package metrics
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -33,9 +34,13 @@ type resourceList struct {
 	limits   corev1.ResourceList
 }
 
+// reported holds the label values of the series set by the last ReportResourceUsage call, so the
+// series of a node that has since been deleted can be removed. Only that call reads or writes it.
+var reported = map[string][]string{}
+
 // ReportResourceUsage sets the gauges for every node and each listed resource from the pods in
 // namespace, or in all namespaces when it is empty. On an API error it logs and returns, leaving
-// the gauges as they were.
+// the gauges as they were. Series of nodes that no longer exist are deleted.
 func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, namespace string, resources, nodeLabels []string) {
 	start := time.Now()
 	nodeResources, err := getNodeResourceMap(ctx, client, namespace)
@@ -55,6 +60,7 @@ func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, name
 		limits:   make(corev1.ResourceList),
 	}
 
+	current := make(map[string][]string)
 	for _, node := range nodes.Items {
 		nodeLabelValues := make([]string, len(nodeLabels))
 		for i, name := range nodeLabels {
@@ -69,6 +75,7 @@ func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, name
 		var val float64
 		for _, resource := range resources {
 			labelValues := append([]string{node.Name, resource}, nodeLabelValues...)
+			current[strings.Join(labelValues, "\x00")] = labelValues
 			// get resource requests
 			if v, ok := list.requests[corev1.ResourceName(resource)]; ok {
 				val = v.AsApproximateFloat64()
@@ -94,6 +101,14 @@ func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, name
 			nodeResourceLimits.WithLabelValues(labelValues...).Set(val)
 		}
 	}
+	for key, labelValues := range reported {
+		if _, ok := current[key]; !ok {
+			nodeResourceRequests.DeleteLabelValues(labelValues...)
+			nodeResourceLimits.DeleteLabelValues(labelValues...)
+			nodeResourceOccupancy.DeleteLabelValues(labelValues...)
+		}
+	}
+	reported = current
 	log.V(4).Infof("Reporting cycle took %s", time.Since(start).String())
 }
 
