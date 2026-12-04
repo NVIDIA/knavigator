@@ -30,7 +30,7 @@ func TestWriteJSON(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "out", "results.json")
 		require.NoError(t, writeJSON(path, map[string]int{"a": 1}))
 
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) // #nosec G304 -- a file the test wrote under t.TempDir()
 		require.NoError(t, err)
 		require.Equal(t, "{\n  \"a\": 1\n}\n", string(data))
 	})
