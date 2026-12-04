@@ -19,6 +19,9 @@ package results
 
 import (
 	"encoding/json"
+	"fmt"
+	"math"
+	"math/rand/v2"
 	"testing"
 	"time"
 
@@ -137,6 +140,102 @@ func TestStrandedGPUHours(t *testing.T) {
 	s := Summarize(pods, nil, 12, at(100), Options{NodeGPUs: nodes})
 	s.ScaleTime(10)
 	require.InDelta(t, 10*400.0/3600, s.StrandedGPUHours, 1e-12)
+}
+
+// strandedEverySecond counts stranded GPU-seconds one second at a time, from each pod's own times,
+// for pods and windows on whole seconds. The tests keep it as the reference.
+func strandedEverySecond(pods []Pod, nodes, held map[string]float64, first, last time.Time) float64 {
+	end := func(t time.Time) time.Time {
+		if t.IsZero() || t.After(last) {
+			return last
+		}
+		return t
+	}
+	var gpuSeconds float64
+	for t := first; t.Before(last); t = t.Add(time.Second) {
+		in := func(from, to time.Time) bool { return !t.Before(from) && t.Before(to) }
+		smallest, used := math.Inf(1), map[string]float64{}
+		for node, g := range held {
+			used[node] = g
+		}
+		for _, p := range pods {
+			if p.GPUs <= 0 {
+				continue
+			}
+			if stop := p.Scheduled; (stop.IsZero() && in(p.Created, end(p.Finished))) || in(p.Created, stop) {
+				smallest = math.Min(smallest, p.GPUs)
+			}
+			if !p.Scheduled.IsZero() && in(p.Scheduled, end(p.Finished)) {
+				used[p.Node] += p.GPUs
+			}
+		}
+		for node, capacity := range nodes {
+			if f := capacity - used[node]; f > 0 && f < smallest && !math.IsInf(smallest, 1) {
+				gpuSeconds += f
+			}
+		}
+	}
+	return gpuSeconds / 3600
+}
+
+func TestStrandedGPUHoursEverySecond(t *testing.T) {
+	r := rand.New(rand.NewPCG(3, 0)) // #nosec G404 -- seeded so the random fleets are reproducible; not a security use
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	at := func(sec int) time.Time { return t0.Add(time.Duration(sec) * time.Second) }
+	stranded := 0
+	for round := 0; round < 300; round++ {
+		// Nodes of 0 to 8 GPUs, some held by pods from before the run, up to 2 GPUs over capacity.
+		nodes, held := map[string]float64{}, map[string]float64{}
+		count := 1 + r.IntN(20)
+		for i := 0; i < count; i++ {
+			n := fmt.Sprintf("n%d", i)
+			nodes[n] = float64(r.IntN(9))
+			if r.IntN(5) == 0 {
+				held[n] = float64(r.IntN(int(nodes[n]) + 3))
+			}
+		}
+		// Pods wait, run, never finish, or sit on a node the run does not know.
+		var pods []Pod
+		for i, n := 0, r.IntN(60); i < n; i++ {
+			p := Pod{GPUs: float64(r.IntN(9)), Created: at(r.IntN(100))}
+			if r.IntN(4) > 0 {
+				p.Node = fmt.Sprintf("n%d", r.IntN(count+2))
+				p.Scheduled = p.Created.Add(time.Duration(r.IntN(30)) * time.Second)
+			}
+			if r.IntN(4) > 0 {
+				p.Finished = p.Created.Add(time.Duration(r.IntN(120)) * time.Second)
+			}
+			pods = append(pods, p)
+		}
+		first, last := at(r.IntN(20)), at(50+r.IntN(150))
+		want := strandedEverySecond(pods, nodes, held, first, last)
+		require.Equal(t, want, strandedGPUHours(pods, nodes, held, first, last), "round %d", round)
+		if want > 0 {
+			stranded++
+		}
+	}
+	require.Greater(t, stranded, 100, "most rounds strand some GPUs")
+}
+
+// BenchmarkStrandedGPUHours is 2048 nodes of 8 GPUs and 20,000 pods, most of which wait up to 12s
+// before they run.
+func BenchmarkStrandedGPUHours(b *testing.B) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	nodes := map[string]float64{}
+	for i := 0; i < 2048; i++ {
+		nodes[fmt.Sprintf("node-%d", i)] = 8
+	}
+	var pods []Pod
+	for i := 0; i < 20000; i++ {
+		c := t0.Add(time.Duration(i/2) * time.Second)
+		s := c.Add(time.Duration(i%13) * time.Second)
+		pods = append(pods, Pod{Node: fmt.Sprintf("node-%d", i%2048), GPUs: float64(1 + i%8), Created: c, Scheduled: s,
+			Finished: s.Add(time.Duration(60+i%900) * time.Second)})
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		strandedGPUHours(pods, nodes, nil, t0, t0.Add(4*time.Hour))
+	}
 }
 
 func TestRackFragmentation(t *testing.T) {
