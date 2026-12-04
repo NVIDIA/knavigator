@@ -191,15 +191,21 @@ func TestByGangSize(t *testing.T) {
 
 	s := Summarize(pods, jobs, 16, at(30), Options{})
 
+	// a 8 s and b 26 s on 1 GPU; g 4, 14 and 17 s and h 29 s on 8 GPUs, the evicted pod included.
+	require.InDelta(t, 34.0/3600, s.JobsByGangSize[0].GPUHours, 1e-9)
+	require.InDelta(t, 512.0/3600, s.JobsByGangSize[1].GPUHours, 1e-9)
+	gpuHours := []float64{s.JobsByGangSize[0].GPUHours, s.JobsByGangSize[1].GPUHours}
+
 	require.Equal(t, []GangSize{
 		{Pods: 1, Submitted: 3, Waiting: 1, Running: 1, Complete: 1,
-			WaitSec: Stats{Count: 2, Mean: 3, P95: 4, Max: 4}},
+			WaitSec: Stats{Count: 2, Mean: 3, P95: 4, Max: 4}, GPUHours: gpuHours[0]},
 		{Pods: 2, Submitted: 2, Waiting: 1, Running: 0, Complete: 1,
-			WaitSec: Stats{Count: 1, Mean: 3, P95: 3, Max: 3}},
+			WaitSec: Stats{Count: 1, Mean: 3, P95: 3, Max: 3}, GPUHours: gpuHours[1]},
 	}, s.JobsByGangSize)
 
 	s.ScaleTime(10)
 	require.Equal(t, Stats{Count: 2, Mean: 30, P95: 40, Max: 40}, s.JobsByGangSize[0].WaitSec)
+	require.InDelta(t, 5120.0/3600, s.JobsByGangSize[1].GPUHours, 1e-9)
 }
 
 func TestByGangSizeSubSecondPlacement(t *testing.T) {
