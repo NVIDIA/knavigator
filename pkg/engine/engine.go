@@ -372,7 +372,7 @@ func (eng *Eng) DeleteAllObjects(ctx context.Context) {
 		PropagationPolicy: &deletePolicy,
 	}
 
-	for _, objInfo := range eng.objInfoMap {
+	for _, objInfo := range eng.ObjInfos() {
 		ns := objInfo.Namespace
 		for _, name := range objInfo.Names {
 			for i := range objInfo.GVR {
