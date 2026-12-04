@@ -115,7 +115,7 @@ metadata:
     node.alpha.kubernetes.io/ttl: "0"
     kwok.x-k8s.io/node: fake
     {{- range $key, $value := $node.annotations }}
-    {{ $key }}: {{ tpl (toString $value) $ctx | quote }}
+    {{ $key | quote }}: {{ tpl (toString $value) $ctx | quote }}
     {{- end }}
   labels:
     beta.kubernetes.io/arch: amd64
@@ -126,7 +126,7 @@ metadata:
     kubernetes.io/role: agent
     node-role.kubernetes.io/agent: ""
     {{- range $key, $value := $labels }}
-    {{ $key }}: {{ tpl (toString $value) $ctx | quote }}
+    {{ $key | quote }}: {{ tpl (toString $value) $ctx | quote }}
     {{- end }}
     type: kwok
   name: virtual-{{ $node.type }}-{{ $suffix }}
@@ -159,18 +159,18 @@ status:
     status: "True"
     type: Ready
   {{- range $condition := $node.conditions }}
-  - message: {{ $condition.message }}
-    reason: {{ $condition.reason }}
+  - message: {{ $condition.message | quote }}
+    reason: {{ $condition.reason | quote }}
     status: {{ $condition.status | quote }}
-    type: {{ $condition.type }}
+    type: {{ $condition.type | quote }}
   {{- end }}
   allocatable:
     {{- range $key, $value := $params.resources }}
-      {{ $key }}: {{ $value }}
+      {{ $key | quote }}: {{ $value | toJson }}
     {{- end }}
   capacity:
     {{- range $key, $value := $params.resources }}
-      {{ $key }}: {{ $value }}
+      {{ $key | quote }}: {{ $value | toJson }}
     {{- end }}
   nodeInfo:
     architecture: amd64
