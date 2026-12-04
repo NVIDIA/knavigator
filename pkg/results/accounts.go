@@ -21,6 +21,8 @@ import (
 	"math"
 	"sort"
 	"time"
+
+	corev1 "k8s.io/api/core/v1"
 )
 
 // AccountShare is one account's use of the GPUs over the run.
@@ -95,14 +97,12 @@ type accountEvent struct {
 	at     time.Time
 	job    int
 	submit bool
-	// placed and gpus are the change in the job's placed pods, not counting evicted ones, and in
-	// their GPUs in use.
+	// placed and gpus change the job's pods that run or succeeded, and its GPUs in use.
 	placed int
 	gpus   float64
 }
 
-// cappedAccount is an account with GPUs in use and no job waiting, which is owed at most what it
-// holds.
+// cappedAccount is an account using GPUs with no job waiting, owed at most what it holds.
 type cappedAccount struct {
 	used, weight float64
 	fixed        bool
@@ -114,18 +114,14 @@ type accountJob struct {
 	submitted             bool
 }
 
-// waiting reports whether the job asks for pods it does not have: from submission until all its
-// pods are placed, and again from an eviction until a replacement is placed. A pod that failed
-// still counts as placed, as in the drain check.
+// waiting reports whether fewer of the job's pods run or succeeded than it asks for: from
+// submission until all its pods are placed, and after an eviction or a failure until another pod
+// is placed.
 func (j accountJob) waiting() bool { return j.submitted && j.placed < j.pods }
 
-// accountFairness compares each account's share of the GPUs that accounts have in use with its
-// target, over the time it had a job waiting while they had GPUs in use, and sets the rows'
-// DeviationWhileWaiting. Targets are a weighted max-min split of those GPUs: an account with no
-// job waiting is owed at most what it holds, and the rest goes to the other accounts in use or
-// waiting by weight. It returns share_shortfall_max and share_jain, nil when no account waited
-// while they had GPUs in use; share_jain is also nil when none that waited got any GPUs while it
-// waited.
+// accountFairness sets each row's DeviationWhileWaiting against a weighted max-min split of the
+// GPUs accounts have in use, where an account with no job waiting is owed at most what it holds,
+// and returns share_shortfall_max and share_jain, nil when they cannot be computed.
 func accountFairness(rows []AccountShare, pods []Pod, jobs []Job, end time.Time) (shortfall, jain *float64) {
 	index := make(map[string]int, len(rows))
 	for i, r := range rows {
@@ -151,12 +147,13 @@ func accountFairness(rows []AccountShare, pods []Pod, jobs []Job, end time.Time)
 		events = append(events, accountEvent{at: p.Scheduled, job: k, placed: 1, gpus: p.GPUs})
 		if !p.Finished.IsZero() {
 			e := accountEvent{at: p.Finished, job: k, gpus: -p.GPUs}
-			if p.Phase == phaseDeleted {
+			if p.Phase == phaseDeleted || p.Phase == string(corev1.PodFailed) {
 				e.placed = -1
 			}
 			events = append(events, e)
 		}
 	}
+	// Events at the same time only add up, so their order does not matter.
 	sort.Slice(events, func(a, b int) bool { return events[a].at.Before(events[b].at) })
 
 	used := make([]float64, len(rows))

@@ -57,11 +57,9 @@ func TestShareByAccount(t *testing.T) {
 	}
 
 	s := Summarize(pods, jobs, 64, at(3600), Options{})
-	// Weights are 2, 1 and 1, and batch and idle wait all run: b1 never gets a replacement for the
-	// pod evicted at 900. Until 1800 research holds more than half, so batch and idle are each owed
-	// a quarter; batch has 4 of 10 GPUs until 900 and none of 6 after. From 1800 research holds 2
-	// of 6, less than its half, so it keeps that third and batch and idle are owed a third each;
-	// batch has 4 of 6.
+	// Weights 2, 1, 1; batch and idle wait all run. Until 1800 batch and idle are owed a quarter
+	// (batch has 4 of 10, then 0 of 6 after the eviction at 900); from 1800 research keeps its 2 of
+	// 6 and they are owed a third each, batch holding 4 of 6.
 	require.InDelta(t, (0.15*900-0.25*900+(4.0/6-1.0/3)*1800)/3600, *s.ShareByAccount[0].DeviationWhileWaiting, 1e-12)
 	require.InDelta(t, (-0.25-1.0/3)/2, *s.ShareByAccount[1].DeviationWhileWaiting, 1e-12)
 	require.Nil(t, s.ShareByAccount[2].DeviationWhileWaiting, "research never waited")
@@ -103,24 +101,21 @@ func TestAccountFairness(t *testing.T) {
 		}
 		return p
 	}
-	// research is owed 2/3 and batch 1/3 while both are active, which is the whole run.
-	// [10,30) batch waits with 2 of 8 GPUs in use; [20,30) research waits too, with 6 of 8;
-	// [30,50) batch waits with 2 of 10; [50,60) batch waits with 2 of 8.
+	// research is owed 2/3 and batch 1/3. batch waits [10,60) with 2 of 8, then 10, then 8 GPUs in
+	// use; research waits [20,30) with 6 of 8.
 	jobs := []Job{job("r1", "research", 2, 0, 1), job("r2", "research", 2, 20, 1),
 		job("b1", "batch", 1, 0, 1), job("b2", "batch", 1, 10, 1), job("b0", "batch", 1, 0, 0)}
 	pods := []Pod{pod("r1-0", 6, 0, 0, 60), pod("r2-0", 2, 20, 30, 50), pod("b1-0", 2, 0, 0, 0), pod("b2-0", 4, 10, 60, 0)}
 
 	s := Summarize(pods, jobs, 16, at(100), Options{})
 	batch, research := s.ShareByAccount[0], s.ShareByAccount[1]
-	// batch: 30s at 2/8 and 20s at 2/10, against 1/3 for 50s.
 	require.InDelta(t, ((0.25-1.0/3)*30+(0.2-1.0/3)*20)/50, *batch.DeviationWhileWaiting, 1e-12)
 	require.InDelta(t, 0.75-2.0/3, *research.DeviationWhileWaiting, 1e-12)
 	require.InDelta(t, -*batch.DeviationWhileWaiting, *s.ShareShortfallMax, 1e-12)
 	x := []float64{(0.25*30 + 0.2*20) / (50.0 / 3), 0.75 / (2.0 / 3)}
 	require.InDelta(t, (x[0]+x[1])*(x[0]+x[1])/(2*(x[0]*x[0]+x[1]*x[1])), *s.ShareJain, 1e-12)
 
-	// One account alone: no wait while nothing is in use counts, and a job that never starts waits
-	// until the end, at its full target.
+	// One account alone: a wait counts only while GPUs are in use, at its full target.
 	solo := []Job{job("s1", "solo", 0, 0, 1), job("s2", "solo", 0, 50, 1)}
 	s = Summarize([]Pod{pod("s1-0", 2, 0, 5, 0), {Namespace: "default", Name: "s2-0", GPUs: 2, Created: at(50)}}, solo, 16, at(100), Options{})
 	require.Equal(t, 0.0, *s.ShareByAccount[0].DeviationWhileWaiting)
@@ -159,8 +154,7 @@ func TestAccountFairness(t *testing.T) {
 	x = []float64{9.0 / 16 / level, 4.0 / 16 / level, 1.0 / 16 / level}
 	require.InDelta(t, (x[0]+x[1]+x[2])*(x[0]+x[1]+x[2])/(3*(x[0]*x[0]+x[1]*x[1]+x[2]*x[2])), *s.ShareJain, 1e-12)
 
-	// A job waits again after an eviction: b's pod is evicted at 20 and its replacement never
-	// placed, so b waits from 20 with none of the 8 GPUs while a runs, as a did from 10 to 20.
+	// b's pod is evicted at 20 and never replaced, so b waits with none of the 8 GPUs, as a did.
 	evicted := pod("b1-0", 8, 0, 0, 20)
 	evicted.Phase = phaseDeleted
 	s = Summarize([]Pod{evicted, {Namespace: "default", Name: "b1-1", GPUs: 8, Created: at(20)}, pod("a1-0", 8, 10, 20, 0)},
@@ -175,8 +169,7 @@ func TestAccountFairness(t *testing.T) {
 	_, err := json.Marshal(s)
 	require.NoError(t, err)
 
-	// A job that expects no pods never waits, but GPUs its pods hold count as in share_by_account:
-	// a holds 6 of 8 and is owed half, so b, waiting with 2, is a quarter short.
+	// a's zero-pod job never waits but its 6 GPUs count, so b, waiting with 2 of 8, is a quarter short.
 	s = Summarize([]Pod{pod("a0-0", 6, 0, 0, 0), pod("b1-0", 2, 0, 0, 0)},
 		[]Job{job("a0", "a", 0, 0, 0), job("b1", "b", 0, 0, 1), job("b2", "b", 0, 0, 1)}, 8, at(100), Options{})
 	require.Nil(t, s.ShareByAccount[0].DeviationWhileWaiting)
@@ -196,8 +189,7 @@ func TestAccountFairness(t *testing.T) {
 	require.Equal(t, 0.0, *s.ShareShortfallMax)
 	require.Equal(t, 1.0, *s.ShareJain)
 
-	// The same with a capped account: z holds 20 of 100 and keeps it, and p and q, waiting with 24
-	// and 56, are owed exactly that by weights 3 and 7.
+	// z holds 20 of 100 and keeps it; p and q wait with 24 and 56, exactly weights 3 and 7.
 	s = Summarize([]Pod{pod("z1-0", 20, 0, 0, 0), pod("p1-0", 24, 0, 0, 0), pod("q1-0", 56, 0, 0, 0)},
 		[]Job{job("z1", "z", 100, 0, 1), job("p1", "p", 3, 0, 1), job("p2", "p", 3, 0, 1), job("q1", "q", 7, 0, 1), job("q2", "q", 7, 0, 1)},
 		100, at(100), Options{})
@@ -226,25 +218,47 @@ func TestAccountFairness(t *testing.T) {
 	s = Summarize(idlePods, idleJobs, 64, at(100), Options{})
 	require.Equal(t, -0.5, *s.ShareByAccount[1].DeviationWhileWaiting)
 
-	// A failed pod still counts as placed, as in the drain check, so b does not wait again when the
-	// replacement is evicted at 20, though its next pod is never placed.
-	failed, replaced := pod("b1-0", 8, 0, 0, 10), pod("b1-1", 8, 10, 10, 20)
-	failed.Phase, replaced.Phase = string(corev1.PodFailed), phaseDeleted
-	s = Summarize([]Pod{failed, replaced, {Namespace: "default", Name: "b1-2", GPUs: 8, Created: at(20)}, pod("a1-0", 8, 20, 20, 0)},
-		[]Job{job("a1", "a", 0, 20, 1), job("b1", "b", 0, 0, 1)}, 8, at(100), Options{})
-	require.Nil(t, s.ShareByAccount[1].DeviationWhileWaiting)
+	// A failed pod gives up its place: b waits until its retry is placed, after the retry's eviction,
+	// and to the end if never retried. A replacement placed before the eviction ends counts at once.
+	failed, retry := pod("b1-0", 8, 0, 0, 10), pod("b1-1", 8, 10, 10, 20)
+	failed.Phase, retry.Phase = string(corev1.PodFailed), phaseDeleted
+	minusHalf := -0.5
+	for _, tc := range []struct {
+		pods []Pod
+		want *float64
+	}{
+		{[]Pod{retry, failed, {Namespace: "default", Name: "b1-2", GPUs: 8, Created: at(20)}}, &minusHalf},
+		{[]Pod{failed, pod("b1-1", 8, 10, 50, 0)}, &minusHalf},
+		{[]Pod{failed}, &minusHalf},
+		{[]Pod{evicted, pod("b1-1", 8, 15, 15, 0)}, nil},
+	} {
+		s = Summarize(append(tc.pods, pod("a1-0", 8, 20, 20, 0)),
+			[]Job{job("a1", "a", 0, 20, 1), job("b1", "b", 0, 0, 1)}, 8, at(100), Options{})
+		require.Equal(t, tc.want, s.ShareByAccount[1].DeviationWhileWaiting, tc.pods)
+	}
 
-	// A pod stamped in the second before its job's submission counts as placed, and the job waits
-	// from the submission: b1 is submitted at 10.5 holding 4 of 12 GPUs, owed half, until a's pod
-	// ends at 11, then holds all that is in use until its second pod is placed at 30.
+	// In a 2-pod job, b waits until both pods run: from 0 to 15, and from the failure to the retry at 30.
+	s = Summarize([]Pod{failed, pod("b1-1", 8, 0, 15, 0), pod("b1-2", 8, 10, 30, 0), pod("a1-0", 24, 15, 15, 0)},
+		[]Job{job("a1", "a", 0, 15, 1), job("b1", "b", 0, 0, 2)}, 8, at(100), Options{})
+	require.InDelta(t, -0.25*15/25, *s.ShareByAccount[1].DeviationWhileWaiting, 1e-12)
+	succeeded, evictedRetry := pod("b1-1", 8, 0, 0, 20), pod("b1-2", 8, 30, 30, 40)
+	evictedRetry.Phase = phaseDeleted
+	s = Summarize([]Pod{failed, succeeded, evictedRetry, pod("a1-0", 8, 0, 0, 0)},
+		[]Job{job("a1", "a", 0, 0, 1), job("b1", "b", 0, 0, 2)}, 8, at(100), Options{})
+	require.Equal(t, -35.0/80, *s.ShareByAccount[1].DeviationWhileWaiting, "a pod that succeeded keeps its place")
+	early := Pod{Namespace: "default", Name: "b1-0", GPUs: 8, Created: at(0), Finished: at(5), Phase: string(corev1.PodFailed)}
+	s = Summarize([]Pod{early, pod("b1-1", 8, 5, 10, 0), pod("a1-0", 8, 0, 0, 0)},
+		[]Job{job("a1", "a", 0, 0, 1), job("b1", "b", 0, 0, 1)}, 8, at(100), Options{})
+	require.Equal(t, -0.5, *s.ShareByAccount[1].DeviationWhileWaiting, "a pod that failed unplaced held no place")
+
+	// b1's pod stamped at 10 counts from b1's submission at 10.5, when b holds 4 of 12, owed half.
 	gang := job("b1", "b", 0, 0, 2)
 	gang.Submitted = at(10).Add(500 * time.Millisecond)
 	s = Summarize([]Pod{pod("a1-0", 8, 0, 0, 11), pod("b1-0", 4, 10, 10, 0), pod("b1-1", 4, 10, 30, 0)},
 		[]Job{job("a1", "a", 0, 0, 1), gang}, 8, at(100), Options{})
 	require.InDelta(t, (4.0/12-0.5)*0.5/19.5, *s.ShareByAccount[1].DeviationWhileWaiting, 1e-12)
 
-	// Events after end are left out: a and b each hold 4 and wait all run, b's pod ends at 20, and
-	// c's job comes after end at 40, so it neither waits nor stretches the last interval.
+	// c's job comes after the end at 40, so it neither waits nor stretches the last interval.
 	s = Summarize([]Pod{pod("a1-0", 4, 0, 0, 0), pod("b1-0", 4, 0, 0, 20)},
 		[]Job{job("a1", "a", 0, 0, 1), job("a2", "a", 0, 0, 1), job("b1", "b", 0, 0, 1), job("b2", "b", 0, 0, 1), job("c1", "c", 0, 100, 1)},
 		8, at(40), Options{})
@@ -260,7 +274,7 @@ func TestAccountFairness(t *testing.T) {
 	require.Contains(t, string(data), `"share_shortfall_max":null,"share_jain":null`)
 }
 
-// The sweep matches a second-by-second max-min count on random runs with evictions and replacements.
+// The sweep matches a max-min count taken every half second, where all changes fall, on random runs.
 func TestAccountFairnessRandom(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	at := func(sec int) time.Time { return t0.Add(time.Duration(sec) * time.Second) }
@@ -274,34 +288,43 @@ func TestAccountFairnessRandom(t *testing.T) {
 		var pods []Pod
 		for k := 0; k < 1+r.IntN(12); k++ {
 			name, account := fmt.Sprintf("j%d", k), accounts[r.IntN(len(accounts))]
-			sub := r.IntN(end)
-			jobs = append(jobs, Job{Name: "default/" + name, Namespace: "default", Submitted: at(sub), Pods: 1,
+			sub, size := r.IntN(end), 1+r.IntN(2)
+			jobs = append(jobs, Job{Name: "default/" + name, Namespace: "default", Submitted: at(sub), Pods: size,
 				PodRegexp: name + "-.*", Account: account, Weight: weight[account]})
-			created := sub
-			for attempt := 0; attempt < 3 && created < end; attempt++ {
-				p := Pod{Namespace: "default", Name: fmt.Sprintf("%s-%d", name, attempt), GPUs: float64(1 + r.IntN(8)), Created: at(created)}
-				pods = append(pods, p)
-				if r.IntN(4) == 0 {
-					break
+			for slot := 0; slot < size; slot++ {
+				created := sub
+				for attempt := 0; attempt < 3 && created < end; attempt++ {
+					p := Pod{Namespace: "default", Name: fmt.Sprintf("%s-%d-%d", name, slot, attempt), GPUs: float64(1 + r.IntN(8)), Created: at(created)}
+					pods = append(pods, p)
+					if r.IntN(4) == 0 {
+						break
+					}
+					from := created + r.IntN(end-created)
+					pods[len(pods)-1].Scheduled = at(from)
+					if r.IntN(3) == 0 {
+						break
+					}
+					to := from + 1 + r.IntN(end-from)
+					pods[len(pods)-1].Finished = at(to)
+					phase := []string{"", string(corev1.PodFailed), phaseDeleted, phaseDeleted}[r.IntN(4)]
+					if phase == string(corev1.PodFailed) && r.IntN(2) == 0 {
+						pods[len(pods)-1].Finished = at(to).Add(time.Second / 2)
+					}
+					pods[len(pods)-1].Phase = phase
+					if phase == "" || phase == string(corev1.PodFailed) && r.IntN(2) == 0 {
+						break
+					}
+					created = to + r.IntN(20)
+					if phase == phaseDeleted {
+						created = max(from, to-r.IntN(3))
+					}
 				}
-				from := created + r.IntN(end-created)
-				pods[len(pods)-1].Scheduled = at(from)
-				if r.IntN(3) == 0 {
-					break
-				}
-				to := from + 1 + r.IntN(end-from)
-				pods[len(pods)-1].Finished = at(to)
-				if r.IntN(2) == 0 {
-					break
-				}
-				pods[len(pods)-1].Phase = phaseDeleted
-				created = to
 			}
 		}
 
 		waited, deviation := map[string]float64{}, map[string]float64{}
-		for sec := 0; sec < end; sec++ {
-			now := at(sec)
+		for half := 0; half < 2*end; half++ {
+			now := t0.Add(time.Duration(half) * time.Second / 2)
 			used, waiting := map[string]float64{}, map[string]bool{}
 			var inUse float64
 			for _, j := range jobs {
@@ -315,7 +338,7 @@ func TestAccountFairnessRandom(t *testing.T) {
 						used[j.Account] += p.GPUs
 						inUse += p.GPUs
 					}
-					if !ended || p.Phase != phaseDeleted {
+					if !ended || p.Phase == "" {
 						placed++
 					}
 				}
