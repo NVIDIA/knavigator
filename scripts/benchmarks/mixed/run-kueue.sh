@@ -27,8 +27,15 @@ for ((i = 0; i < ${#args[@]}; i++)); do
     -kubeconfig=* | --kubeconfig=*) KUBECTL+=(--kubeconfig "${args[i]#*=}") ;;
     -kubectx | --kubectx) KUBECTL+=(--context "${args[i + 1]-}") ;;
     -kubectx=* | --kubectx=*) KUBECTL+=(--context "${args[i]#*=}") ;;
+    gpuQuota=* | -var=gpuQuota=* | --var=gpuQuota=*) quota=set ;;
   esac
 done
+# With the default quota of 512 GPUs, Kueue would admit every job of the 16-node probes trace, and
+# its jobs would queue at kube-scheduler instead of in Kueue.
+if [ "${TRACE:-}" = mix-probes ] && [ -z "${quota:-}" ]; then
+  echo "TRACE=mix-probes needs -var gpuQuota, 8 times -var nodes" >&2
+  exit 1
+fi
 # SubmitObj keeps an existing ClusterQueue, so a quota from an earlier -var gpuQuota would stay.
 "${KUBECTL[@]}" delete clusterqueues.kueue.x-k8s.io team --ignore-not-found
 
