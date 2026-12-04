@@ -428,6 +428,9 @@ func validate(args *Args) error {
 	if len(args.pushURL) != 0 && len(args.results) == 0 {
 		return fmt.Errorf("'results.pushgateway' requires 'results'")
 	}
+	if len(args.pushURL) != 0 && args.pushEvery <= 0 {
+		return fmt.Errorf("'results.push-interval' must be positive")
+	}
 
 	if len(args.results) != 0 && len(args.workflow) == 0 {
 		return fmt.Errorf("'results' requires 'workflow'")
