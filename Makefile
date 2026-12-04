@@ -50,7 +50,7 @@ clean:
 .PHONY: test
 test:
 	@echo running tests
-	go test -coverpkg=./... -coverprofile=coverage.out -covermode=atomic ./...
+	go test -race -coverpkg=./... -coverprofile=coverage.out -covermode=atomic ./...
 
 .PHONY: fmt
 fmt:
