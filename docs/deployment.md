@@ -140,11 +140,11 @@ There are two ways to set up virtual nodes in the cluster, both of which require
 
   Set up virtual nodes within the `Configure` task in the workflow config file.
   
-  For this example, refer to [test-custom-resource.yml](../resources/workflows/test-custom-resource.yml#L11-L19).
+  For this example, refer to [test-custom-resource.yml](../resources/workflows/test-custom-resource.yml#L26-L34).
 
   The task installs the released `virtual-nodes` chart. Set `KNAVIGATOR_VIRTUAL_NODES_CHART` to a chart path, such as `charts/virtual-nodes`, to use a local copy instead.
 
-> :warning: **Warning:** Ensure you deploy virtual nodes as the final step before launching `knavigator`. If you deploy any components after virtual nodes are created, the pods for these components might be assigned to virtual nodes, which could will their functionality.
+> :warning: **Warning:** Ensure you deploy virtual nodes as the final step before launching `knavigator`. If you deploy any components after virtual nodes are created, the pods for these components might be assigned to virtual nodes, which could break their functionality.
 
 ## Running Knavigator
 

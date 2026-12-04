@@ -26,7 +26,7 @@ This script will deploy a `kind` cluster if necessary, followed by deploying `KW
 
 4. **Replace cluster UID and project name in the sample workflow files**:
 
-Update the sample workflow files [test-trainingworkload.yml](../../../resources/workflows/runai/test-trainingworkload.yml#L40-L41) and [test-distributedworkload.yml](../../../resources/workflows/runai/test-distributedworkload.yml#L40-L41) by replacing `<RUNAI_CLUSTER_ID>` with the cluster UID and `<RUNAI_PROJECT>` with the project name.
+Update the sample workflow files [test-trainingworkload.yml](../../../resources/workflows/runai/test-trainingworkload.yml#L41-L42) and [test-distributedworkload.yml](../../../resources/workflows/runai/test-distributedworkload.yml#L41-L42) by replacing `<RUNAI_CLUSTER_ID>` with the cluster UID and `<RUNAI_PROJECT>` with the project name.
 
 5. **Run the workflows**
 

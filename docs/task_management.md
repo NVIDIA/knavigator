@@ -8,7 +8,6 @@ Tasks are defined in a YAML format, in workflow files or in HTTP requests to the
 - Check the spec and status of custom resource objects
 - Check the spec and status of nodes
 - Check the spec and status of pods
-- Run PromQL query
 - Sleep for a specified duration
 - End a capability probe for `probes.json`
 
@@ -117,7 +116,7 @@ Set `jobs: -1` on a class with a positive `arrivalInterval` to keep submitting u
 
 ### Waiting for the scheduler to see virtual nodes
 
-Virtual nodes exist as soon as `ConfigureNodes` returns, but a scheduler may not have cached them yet. Submit one small job and wait for its pod to run before the real load, so the first jobs are not judged against a scheduler that cannot place them. Register the job's template as for any other workflow:
+Virtual nodes exist as soon as `Configure` returns, but a scheduler may not have cached them yet. Submit one small job and wait for its pod to run before the real load, so the first jobs are not judged against a scheduler that cannot place them. Register the job's template as for any other workflow:
 
 ```yaml
 - id: canary
