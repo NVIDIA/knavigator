@@ -198,3 +198,23 @@ func TestReportResourceUsageListErrors(t *testing.T) {
 		})
 	}
 }
+
+// TestReportResourceUsageDropsDeletedNodes checks that the series of a node
+// that is gone from the cluster do not stay at their last value.
+func TestReportResourceUsageDropsDeletedNodes(t *testing.T) {
+	setupGauges(t)
+
+	resources := []string{"cpu"}
+	ReportResourceUsage(t.Context(), newClient(t, testPods(), testNodes()), testNamespace, resources, []string{"zone"})
+	require.Contains(t, series(t, "node_resource_requests"), "node=node-2,resource=cpu,zone=b")
+
+	nodes := testNodes()
+	nodes.Items = nodes.Items[:1]
+	ReportResourceUsage(t.Context(), newClient(t, testPods(), nodes), testNamespace, resources, []string{"zone"})
+
+	for _, name := range []string{"node_resource_requests", "node_resource_limits", "node_resource_occupancy"} {
+		for key := range series(t, name) {
+			require.Contains(t, key, "node=node-1", "%s kept a series of a deleted node", name)
+		}
+	}
+}
