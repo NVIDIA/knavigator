@@ -20,6 +20,7 @@ package results
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -34,21 +35,13 @@ import (
 	"github.com/NVIDIA/knavigator/pkg/eventlog"
 )
 
-// suiteLabelPrefix is the label prefix of the Scheduling Capabilities Suite (pkg/labels/labels.go).
-// Only a Pod or Job with one of its probe, job or tenant labels goes into events.jsonl.
-const suiteLabelPrefix = "scs.arangogutierrez.github.io/"
-
-const (
-	probeLabel  = suiteLabelPrefix + "probe"
-	jobLabel    = suiteLabelPrefix + "job"
-	tenantLabel = suiteLabelPrefix + "tenant"
-)
-
 // eventLog writes the Pod and Job transitions of the run to events.jsonl, in the pkg/eventlog
 // format, as the Suite's recorder does. It has its own mutex, so a write never waits on the
 // recorder's, and seq and observed_at rise together.
 type eventLog struct {
 	mutex sync.Mutex
+	// dir is the results directory, where probes.json is written next to events.jsonl.
+	dir   string
 	file  *os.File
 	enc   *eventlog.Encoder
 	runID string
@@ -60,7 +53,9 @@ type eventLog struct {
 	err error
 }
 
-// openEventLog creates dir and an empty events.jsonl in it, for the run that started at start.
+// openEventLog creates dir and an empty events.jsonl in it, for the run that started at start. It
+// removes a probes.json of an earlier run, so the events of this run are never read with the probes
+// of another, even when the process is killed before it writes its own.
 func openEventLog(dir string, start time.Time) (*eventLog, error) {
 	id, err := runID(dir)
 	if err != nil {
@@ -69,11 +64,15 @@ func openEventLog(dir string, start time.Time) (*eventLog, error) {
 	if err := prepareDir(dir); err != nil {
 		return nil, err
 	}
+	// Not in prepareDir: Finish calls prepareDir after it writes probes.json.
+	if err := os.Remove(filepath.Join(dir, "probes.json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
 	f, err := os.Create(filepath.Join(dir, "events.jsonl")) // #nosec G304 -- events.jsonl in the -results directory the user chose
 	if err != nil {
 		return nil, err
 	}
-	return &eventLog{file: f, enc: eventlog.NewEncoder(f), runID: id, start: start}, nil
+	return &eventLog{dir: dir, file: f, enc: eventlog.NewEncoder(f), runID: id, start: start}, nil
 }
 
 // write adds one line for change c of the object that e describes. ObservedAt is the host clock.
@@ -187,7 +186,7 @@ func (l *eventLog) inRun(obj metav1.Object) bool {
 
 // suiteLabeled reports whether labels hold the Suite's probe, job or tenant label.
 func suiteLabeled(labels map[string]string) bool {
-	for _, key := range []string{probeLabel, jobLabel, tenantLabel} {
+	for _, key := range []string{eventlog.ProbeLabel, eventlog.JobLabel, eventlog.TenantLabel} {
 		if _, ok := labels[key]; ok {
 			return true
 		}
@@ -200,7 +199,7 @@ func suiteLabeled(labels map[string]string) bool {
 func podEvent(p *corev1.Pod) eventlog.Event {
 	e := eventlog.Event{
 		Kind: "Pod", Namespace: p.Namespace, Name: p.Name, UID: string(p.UID),
-		Probe: p.Labels[probeLabel], Job: p.Labels[jobLabel], Tenant: p.Labels[tenantLabel],
+		Probe: p.Labels[eventlog.ProbeLabel], Job: p.Labels[eventlog.JobLabel], Tenant: p.Labels[eventlog.TenantLabel],
 		GPUs: int64(math.Round(podGPUs(p))),
 	}
 	if p.Spec.Priority != nil {
@@ -219,7 +218,7 @@ func jobEvent(j *batchv1.Job) eventlog.Event {
 	perPod := int64(math.Round(templateGPUs(j.Spec.Template.Spec)))
 	return eventlog.Event{
 		Kind: "Job", Namespace: j.Namespace, Name: j.Name, UID: string(j.UID),
-		Probe: j.Labels[probeLabel], Job: j.Name, Tenant: j.Labels[tenantLabel],
+		Probe: j.Labels[eventlog.ProbeLabel], Job: j.Name, Tenant: j.Labels[eventlog.TenantLabel],
 		GPUs: pods * perPod,
 	}
 }

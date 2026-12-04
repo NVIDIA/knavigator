@@ -74,6 +74,8 @@ type Recorder struct {
 	rackLabel string
 	// info is what the run ran, set by SetRunInfo for manifest.json.
 	info RunInfo
+	// probes are the probes the run ended, set by SetProbes for probes.json.
+	probes []Probe
 	// watch counts the informers' watch errors and relists, for manifest.json.
 	watch watchErrors
 	// hostStart is when Start was called, on the host's clock, for manifest.json.
@@ -296,11 +298,12 @@ func (r *Recorder) halt() {
 	})
 }
 
-// Abort closes events.jsonl and marks a run that ended early as aborted, so dashboards do not show
-// its last numbers as live. The run's context may already be canceled, so the push gets its own.
+// Abort closes events.jsonl, writes probes.json next to it, and marks a run that ended early as
+// aborted, so dashboards do not show its last numbers as live. The run's context may already be
+// canceled, so the push gets its own.
 func (r *Recorder) Abort() {
 	r.halt()
-	if err := r.eventLog.close(); err != nil {
+	if err := errors.Join(r.closeEventLog()); err != nil {
 		log.Warningf("Results: %v", err)
 	}
 	if r.pusher == nil {
@@ -502,11 +505,11 @@ func idle(pods []Pod, jobs []Job) bool {
 	return true
 }
 
-// Finish waits until the run drains or the timeout passes, then closes events.jsonl and writes the
-// results into dir: results.json, timeline.csv, events.csv and manifest.json. When it stops before
-// the first file it writes none of these four; events.jsonl, which Start created, keeps the changes
-// so far. A run that fails its checks writes all four, then returns the failure, together with any
-// error of events.jsonl.
+// Finish waits until the run drains or the timeout passes, then closes events.jsonl, writes
+// probes.json next to it, and writes the results into dir: results.json, timeline.csv, events.csv
+// and manifest.json. When it stops before the first file, or cannot write probes.json, it writes none
+// of these four; events.jsonl, which Start created, keeps the changes so far. A run that fails its
+// checks writes all four, then returns the failure, together with any error of events.jsonl.
 func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration, jobs []Job, speedup float64, stall, bsldFloor time.Duration) error {
 	defer r.halt()
 	if r.pusher != nil {
@@ -591,8 +594,13 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 		summary.Pods, summary.PodsUnscheduled, summary.JobsStarted, summary.Jobs,
 		summary.MakespanSec, 100*summary.GPUUtilization, summary.JobWaitSec.P95)
 
-	// events.jsonl stops before the other files are written. Its error does not lose the run.
-	eventLogErr := r.eventLog.close()
+	// events.jsonl stops before the other files are written. Its error does not lose the run. An
+	// error of probes.json does, because the Suite cannot read events.jsonl without probes.json, so
+	// a manifest.json would mark an incomplete set as complete.
+	eventLogErr, probesErr := r.closeEventLog()
+	if probesErr != nil {
+		return errors.Join(eventLogErr, probesErr)
+	}
 	if eventLogErr != nil {
 		log.Warningf("Results: %v", eventLogErr)
 	}
