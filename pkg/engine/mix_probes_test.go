@@ -21,10 +21,12 @@ import (
 	"encoding/json"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
+	"github.com/NVIDIA/knavigator/pkg/eventlog"
 	"github.com/NVIDIA/knavigator/pkg/utils"
 )
 
@@ -38,11 +40,7 @@ func varsOf(workflow string) config.Vars {
 	return nil
 }
 
-const (
-	mixedDir   = "../../resources/benchmarks/mixed/"
-	probeLabel = "scs.arangogutierrez.github.io/probe"
-	jobLabel   = "scs.arangogutierrez.github.io/job"
-)
+const mixedDir = "../../resources/benchmarks/mixed/"
 
 // mixedTrace reads the SubmitTrace task of a mixed workflow as the engine does.
 func mixedTrace(t *testing.T, workflow string, vars config.Vars) *SubmitTraceTask {
@@ -178,65 +176,75 @@ func TestMixProbesLabels(t *testing.T) {
 					labeledObjects = append(labeledObjects, obj)
 				} else {
 					// events.jsonl records no Volcano Job, so only its pods are labeled.
-					require.NotContains(t, obj, probeLabel, j.Class)
+					require.NotContains(t, obj, eventlog.ProbeLabel, j.Class)
 				}
 				for _, labels := range labeledObjects {
-					require.Equal(t, probe, labels[probeLabel], "%s %s", scheduler, j.Class)
-					require.Equal(t, j.Class, labels[jobLabel], "%s %s", scheduler, j.Class)
+					require.Equal(t, probe, labels[eventlog.ProbeLabel], "%s %s", scheduler, j.Class)
+					require.Equal(t, j.Class, labels[eventlog.JobLabel], "%s %s", scheduler, j.Class)
 				}
 				labeled++
 				continue
 			}
 			for _, labels := range []map[string]string{obj, pod} {
-				require.NotContains(t, labels, probeLabel, "%s %s", scheduler, j.Class)
-				require.NotContains(t, labels, jobLabel, "%s %s", scheduler, j.Class)
+				require.NotContains(t, labels, eventlog.ProbeLabel, "%s %s", scheduler, j.Class)
+				require.NotContains(t, labels, eventlog.JobLabel, "%s %s", scheduler, j.Class)
 			}
 		}
 		require.Equal(t, len(probes), labeled, scheduler)
 	}
 }
 
-// Each probe of the mix ends with an EndProbe whose params name exactly the jobs of its classes.
+// Each probe of the mix ends with an EndProbe whose params name its jobs in their roles, with the
+// Suite's 5 s grace and the 10 minute timeout the README gives.
 func TestMixProbesEnd(t *testing.T) {
 	task := mixedTrace(t, "run-mix-probes.yaml", probeVars)
-	byProbe := map[string][]string{}
-	sizes := map[string]int{}
+	gangs, sizes := []interface{}{}, map[string]int{}
+	var high traceJob
+	queued := []interface{}{}
 	for _, j := range generateTrace(task.Classes, task.Seed) {
-		if probe, ok := task.Params["probes"].(map[string]interface{})[j.Class]; ok {
-			byProbe[probe.(string)] = append(byProbe[probe.(string)], j.Class)
-			sizes[j.Class] = j.GangSize
+		switch task.Params["probes"].(map[string]interface{})[j.Class] {
+		case "gang":
+			gangs, sizes[j.Class] = append(gangs, j.Class), j.GangSize
+		case "priority":
+			if j.Priority > high.Priority {
+				high = j
+			}
+			queued = append(queued, j.Class)
+		}
+	}
+	for i, job := range queued {
+		if job == high.Class {
+			queued = append(queued[:i], queued[i+1:]...)
+			break
 		}
 	}
 
 	w, err := config.NewFromFile(mixedDir+"workflows/run-mix-probes.yaml", probeVars)
 	require.NoError(t, err)
-	ended := map[string][]string{}
+	var ended []string
 	for _, cfg := range w.Tasks {
 		if cfg.Type != TaskEndProbe {
 			continue
 		}
 		end := &EndProbeTask{BaseTask: BaseTask{taskType: cfg.Type, taskID: cfg.ID}}
 		require.NoError(t, end.validate(cfg.Params))
-		require.Positive(t, end.Timeout, "%s: the gangs can wait past the trace, so the window waits for them", cfg.ID)
+		require.Equal(t, 10*time.Minute, end.Timeout, cfg.ID)
+		ended = append(ended, end.Capability)
 		switch end.Capability {
 		case "gang":
-			for _, job := range end.Params["jobs"].([]interface{}) {
-				ended["gang"] = append(ended["gang"], job.(string))
-				require.Equal(t, end.Params["size"], sizes[job.(string)], job)
+			require.Len(t, end.Params, 3)
+			require.ElementsMatch(t, gangs, end.Params["jobs"])
+			for _, job := range gangs {
+				require.Equal(t, sizes[job.(string)], end.Params["size"], job)
 			}
+			require.Equal(t, 5, end.Params["grace_sec"])
 		case "priority":
-			ended["priority"] = append(ended["priority"], end.Params["high_job"].(string))
-			for _, job := range end.Params["queued_jobs"].([]interface{}) {
-				ended["priority"] = append(ended["priority"], job.(string))
-			}
-		default:
-			require.FailNow(t, "unexpected probe", end.Capability)
+			require.Len(t, end.Params, 2)
+			require.Equal(t, high.Class, end.Params["high_job"])
+			require.ElementsMatch(t, queued, end.Params["queued_jobs"])
 		}
 	}
-	for probe, jobs := range byProbe {
-		require.ElementsMatch(t, jobs, ended[probe], probe)
-	}
-	require.Len(t, ended, len(byProbe))
+	require.Equal(t, []string{"gang", "priority"}, ended)
 }
 
 // mixedNameFormat is the nameFormat of a scheduler's mixed job template, from its config workflow.
@@ -293,8 +301,8 @@ func TestMixedTracesWithoutProbes(t *testing.T) {
 		for _, scheduler := range []string{"kueue", "volcano"} {
 			for _, j := range jobs[:50] {
 				obj, pod := mixedLabels(t, scheduler, task, j)
-				require.NotContains(t, obj, probeLabel, "%s %s", workflow, scheduler)
-				require.NotContains(t, pod, jobLabel, "%s %s", workflow, scheduler)
+				require.NotContains(t, obj, eventlog.ProbeLabel, "%s %s", workflow, scheduler)
+				require.NotContains(t, pod, eventlog.JobLabel, "%s %s", workflow, scheduler)
 				if scheduler == "kueue" {
 					require.Equal(t, map[string]string{"kueue.x-k8s.io/queue-name": "team-queue"}, obj)
 				}
