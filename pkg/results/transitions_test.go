@@ -48,7 +48,7 @@ func suitePod() *corev1.Pod {
 	prio := int32(1000)
 	return &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{Name: "p0", Namespace: "scs-gang", UID: "uid-p0", CreationTimestamp: at(0),
-			Labels: map[string]string{probeLabel: "gang", jobLabel: "gang-a", tenantLabel: "t1"}},
+			Labels: map[string]string{eventlog.ProbeLabel: "gang", eventlog.JobLabel: "gang-a", eventlog.TenantLabel: "t1"}},
 		Spec: corev1.PodSpec{Priority: &prio, Containers: []corev1.Container{{Name: "main",
 			Resources: corev1.ResourceRequirements{Requests: corev1.ResourceList{gpuResource: resource.MustParse("8")}}}}},
 		Status: corev1.PodStatus{Phase: corev1.PodPending},
@@ -80,7 +80,7 @@ func suiteJob() *batchv1.Job {
 	three := int32(3)
 	return &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{Name: "gang-a", Namespace: "scs-gang-t1", UID: "uid-gang-a", CreationTimestamp: at(0),
-			Labels: map[string]string{probeLabel: "gang", tenantLabel: "t1"}},
+			Labels: map[string]string{eventlog.ProbeLabel: "gang", eventlog.TenantLabel: "t1"}},
 		Spec: batchv1.JobSpec{Parallelism: &three, Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{{
 			Name: "main", Resources: corev1.ResourceRequirements{Requests: corev1.ResourceList{gpuResource: resource.MustParse("8")}}}}}}},
 	}
@@ -201,7 +201,7 @@ func TestEventLabels(t *testing.T) {
 		Probe: "gang", Job: "gang-a", Tenant: "t1", Priority: 1000, GPUs: 8}, p)
 
 	j := suiteJob()
-	j.Labels[jobLabel] = "other"
+	j.Labels[eventlog.JobLabel] = "other"
 	require.Equal(t, eventlog.Event{Kind: "Job", Namespace: "scs-gang-t1", Name: "gang-a", UID: "uid-gang-a",
 		Probe: "gang", Job: "gang-a", Tenant: "t1", GPUs: 24}, jobEvent(j), "parallelism 3 times 8 GPUs, priority 0")
 
@@ -234,10 +234,10 @@ func TestSuiteLabeled(t *testing.T) {
 		labels map[string]string
 		want   bool
 	}{
-		{labels: map[string]string{probeLabel: "gang"}, want: true},
-		{labels: map[string]string{jobLabel: "gang-a"}, want: true},
-		{labels: map[string]string{tenantLabel: ""}, want: true},
-		{labels: map[string]string{suiteLabelPrefix + "run-id": "r1"}},
+		{labels: map[string]string{eventlog.ProbeLabel: "gang"}, want: true},
+		{labels: map[string]string{eventlog.JobLabel: "gang-a"}, want: true},
+		{labels: map[string]string{eventlog.TenantLabel: ""}, want: true},
+		{labels: map[string]string{eventlog.LabelPrefix + "run-id": "r1"}},
 		{labels: map[string]string{"app": "web"}},
 		{},
 	} {
