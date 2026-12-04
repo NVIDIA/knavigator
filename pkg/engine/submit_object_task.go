@@ -157,7 +157,7 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 	}
 
 	submitted := time.Now()
-	for _, arr := range objs {
+	for n, arr := range objs {
 		for i, obj := range arr {
 			crd := &unstructured.Unstructured{
 				Object: map[string]interface{}{
@@ -177,6 +177,15 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 			}
 
 			if _, err := task.client.Resource(regObjParams.gvr[i]).Namespace(obj.Metadata.Namespace).Create(ctx, crd, metav1.CreateOptions{}); err != nil {
+				// The objects created so far, and this one, which may have created some of its
+				// documents, still belong to the run, so cleanup has to know them.
+				if len(podRegexp) > 0 {
+					podRegexp = podRegexp[:n+1]
+				}
+				partial := NewObjInfo(names[:n+1], objs[0][0].Metadata.Namespace, regObjParams.gvr, podCount, podRegexp...)
+				if setErr := task.accessor.SetObjInfo(task.taskID, partial); setErr != nil {
+					log.Warningf("%s: cannot track the objects created before the failure: %v", task.ID(), setErr)
+				}
 				return fmt.Errorf("%s: failed to create resource %s %s: %v",
 					task.ID(), regObjParams.gvr[i].String(), crd.GetName(), err)
 			}
