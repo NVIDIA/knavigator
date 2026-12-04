@@ -118,3 +118,17 @@ tasks:
       runtime: {mu: 3.5, sigma: 0, max: 30}
       gpus: [8]
       priorities: [500]
+# The gangs can still wait in the queue when the trace ends, so each probe's window stays open until
+# its Jobs finish, for at most 10 minutes.
+- id: gang-end
+  type: EndProbe
+  params:
+    capability: gang
+    params: {jobs: [gang-a, gang-b], size: 3, grace_sec: 5}
+    timeout: 10m
+- id: priority-end
+  type: EndProbe
+  params:
+    capability: priority
+    params: {high_job: high, queued_jobs: [low-1, low-2, low-3, low-4]}
+    timeout: 10m

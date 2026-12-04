@@ -196,6 +196,49 @@ func TestMixProbesLabels(t *testing.T) {
 	}
 }
 
+// Each probe of the mix ends with an EndProbe whose params name exactly the jobs of its classes.
+func TestMixProbesEnd(t *testing.T) {
+	task := mixedTrace(t, "run-mix-probes.yaml", probeVars)
+	byProbe := map[string][]string{}
+	sizes := map[string]int{}
+	for _, j := range generateTrace(task.Classes, task.Seed) {
+		if probe, ok := task.Params["probes"].(map[string]interface{})[j.Class]; ok {
+			byProbe[probe.(string)] = append(byProbe[probe.(string)], j.Class)
+			sizes[j.Class] = j.GangSize
+		}
+	}
+
+	w, err := config.NewFromFile(mixedDir+"workflows/run-mix-probes.yaml", probeVars)
+	require.NoError(t, err)
+	ended := map[string][]string{}
+	for _, cfg := range w.Tasks {
+		if cfg.Type != TaskEndProbe {
+			continue
+		}
+		end := &EndProbeTask{BaseTask: BaseTask{taskType: cfg.Type, taskID: cfg.ID}}
+		require.NoError(t, end.validate(cfg.Params))
+		require.Positive(t, end.Timeout, "%s: the gangs can wait past the trace, so the window waits for them", cfg.ID)
+		switch end.Capability {
+		case "gang":
+			for _, job := range end.Params["jobs"].([]interface{}) {
+				ended["gang"] = append(ended["gang"], job.(string))
+				require.Equal(t, end.Params["size"], sizes[job.(string)], job)
+			}
+		case "priority":
+			ended["priority"] = append(ended["priority"], end.Params["high_job"].(string))
+			for _, job := range end.Params["queued_jobs"].([]interface{}) {
+				ended["priority"] = append(ended["priority"], job.(string))
+			}
+		default:
+			require.FailNow(t, "unexpected probe", end.Capability)
+		}
+	}
+	for probe, jobs := range byProbe {
+		require.ElementsMatch(t, jobs, ended[probe], probe)
+	}
+	require.Len(t, ended, len(byProbe))
+}
+
 // mixedNameFormat is the nameFormat of a scheduler's mixed job template, from its config workflow.
 func mixedNameFormat(t *testing.T, scheduler string) string {
 	t.Helper()
