@@ -172,6 +172,7 @@ func mainInternal() error {
 			return err
 		}
 		rec.SetRackLabel(args.rackLabel)
+		rec.SetBSLDFloor(args.bsldFloor)
 		rec.SetRunInfo(results.RunInfo{
 			Profile:         args.profile,
 			TopologyLabels:  splitList(args.topologyKeys),
