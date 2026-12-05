@@ -156,6 +156,13 @@ func TestNewSubmitTraceTask(t *testing.T) {
 				"gangFraction": 1, "gangSizes": []int{2, size}}},
 		}), fmt.Sprintf(`SubmitTrace/trace: class "a" has gangSize %d; sizes must be positive`, size))
 	}
+	for _, gpus := range []int{0, -2} {
+		require.EqualError(t, task.validate(map[string]interface{}{
+			"refTaskId": "job",
+			"classes": []interface{}{map[string]interface{}{"name": "a", "jobs": 1, "arrivalInterval": 1,
+				"gpus": []int{1, gpus}, "runtime": map[string]interface{}{"max": 60}}},
+		}), fmt.Sprintf(`SubmitTrace/trace: class "a" has gpus %d; counts must be positive`, gpus))
+	}
 	require.NoError(t, task.validate(map[string]interface{}{
 		"refTaskId": "job",
 		"classes": []interface{}{map[string]interface{}{"name": "a", "jobs": 1, "arrivalInterval": 1,
