@@ -50,7 +50,7 @@ type RegisterObjTask struct {
 }
 
 func init() {
-	reDelim = regexp.MustCompile(`(?m)^---$`)
+	reDelim = regexp.MustCompile(`(?m)^---[ \t]*\r?$`)
 }
 
 // newRegisterObjTask initializes and returns RegisterObjTask
@@ -100,15 +100,18 @@ func (task *RegisterObjTask) validate(params map[string]interface{}) error {
 
 	blocks := reDelim.Split(tplStr, -1)
 	for _, block := range blocks {
+		if isBlank(block) {
+			continue // a leading or trailing separator leaves an empty document
+		}
 		var ver, kind string
 		scanner := bufio.NewScanner(strings.NewReader(block))
 		for scanner.Scan() {
 			line := scanner.Text()
 			if strings.HasPrefix(line, "apiVersion:") {
-				ver = strings.TrimSpace(line[11:])
+				ver = yamlScalar(line[11:])
 			}
 			if strings.HasPrefix(line, "kind:") {
-				kind = strings.TrimSpace(line[5:])
+				kind = yamlScalar(line[5:])
 			}
 			if len(ver) != 0 && len(kind) != 0 {
 				break
@@ -133,6 +136,10 @@ func (task *RegisterObjTask) validate(params map[string]interface{}) error {
 			return fmt.Errorf("%s: failed to parse template %s: %w", task.ID(), task.Template, err)
 		}
 		task.objTpl = append(task.objTpl, objTpl)
+	}
+
+	if len(task.gvk) == 0 {
+		return fmt.Errorf("%s: template %s has no objects", task.ID(), task.Template)
 	}
 
 	if len(task.PodNameFormat) != 0 {
@@ -173,4 +180,28 @@ func (task *RegisterObjTask) Exec(_ context.Context) error {
 		task.gvr = append(task.gvr, mapping.Resource)
 	}
 	return task.accessor.SetObjType(task.taskID, &task.RegisterObjParams)
+}
+
+// isBlank reports whether the block has only empty lines and comments.
+func isBlank(block string) bool {
+	for _, line := range strings.Split(block, "\n") {
+		if line = strings.TrimSpace(line); len(line) != 0 && !strings.HasPrefix(line, "#") {
+			return false
+		}
+	}
+	return true
+}
+
+// yamlScalar returns the value of a one-line YAML scalar without its quotes or trailing comment.
+func yamlScalar(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) != 0 && (s[0] == '"' || s[0] == '\'') {
+		if end := strings.IndexByte(s[1:], s[0]); end >= 0 {
+			return s[1 : 1+end]
+		}
+	}
+	if i := strings.Index(s, " #"); i >= 0 {
+		s = s[:i]
+	}
+	return strings.TrimSpace(s)
 }

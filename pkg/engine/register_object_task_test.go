@@ -19,6 +19,10 @@ package engine
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -193,4 +197,43 @@ func TestRegisterObjExecMapsBuiltInKinds(t *testing.T) {
 
 	task.gvk = []schema.GroupVersionKind{{Group: "scheduling.k8s.io", Version: "v1alpha2", Kind: "Workload"}}
 	require.Error(t, task.Exec(context.Background()))
+}
+
+func TestRegisterObjTemplateLayouts(t *testing.T) {
+	const cm = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n"
+	const second = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: b\n"
+	configMap := schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}
+	secretKind := schema.GroupVersionKind{Version: "v1", Kind: "Secret"}
+
+	testCases := []struct {
+		name string
+		body string
+		gvk  []schema.GroupVersionKind
+		err  string
+	}{
+		{name: "leading separator", body: "---\n" + cm, gvk: []schema.GroupVersionKind{configMap}},
+		{name: "trailing separator", body: cm + "---\n", gvk: []schema.GroupVersionKind{configMap}},
+		{name: "comment before the first document", body: "# a template\n---\n" + cm, gvk: []schema.GroupVersionKind{configMap}},
+		{name: "two documents", body: cm + "---\n" + second, gvk: []schema.GroupVersionKind{configMap, secretKind}},
+		{name: "quoted values", body: "apiVersion: \"v1\"\nkind: 'ConfigMap'\nmetadata:\n  name: a\n", gvk: []schema.GroupVersionKind{configMap}},
+		{name: "comments after values", body: "apiVersion: v1 # core\nkind: ConfigMap # data only\nmetadata:\n  name: a\n", gvk: []schema.GroupVersionKind{configMap}},
+		{name: "windows line endings", body: strings.ReplaceAll(cm+"---\n"+second, "\n", "\r\n"), gvk: []schema.GroupVersionKind{configMap, secretKind}},
+		{name: "only comments", body: "# nothing here\n", err: "RegisterObj/register: template %s has no objects"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "template.yaml")
+			require.NoError(t, os.WriteFile(path, []byte(tc.body), 0o600))
+
+			task := &RegisterObjTask{BaseTask: BaseTask{taskType: TaskRegisterObj, taskID: "register"}}
+			err := task.validate(map[string]interface{}{"template": path})
+			if tc.err != "" {
+				require.EqualError(t, err, fmt.Sprintf(tc.err, path))
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.gvk, task.gvk)
+		})
+	}
 }
