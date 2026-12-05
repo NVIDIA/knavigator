@@ -359,7 +359,8 @@ func (eng *Eng) Reset(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, eng.cleanup.Timeout)
 	defer cancel()
 
-	stop := make(chan struct{})
+	// Buffered, so the goroutine can exit after a timeout that nobody is waiting on.
+	stop := make(chan struct{}, 1)
 
 	go func() {
 		eng.DeleteAllObjects(ctx)
