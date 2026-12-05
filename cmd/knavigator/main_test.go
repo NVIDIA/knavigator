@@ -119,7 +119,7 @@ func TestSpeedUpTraceMismatch(t *testing.T) {
 
 func TestValidateRackLabel(t *testing.T) {
 	args := func(label, results string) *Args {
-		return &Args{workflow: "w.yml", speedup: 1, results: results, rackLabel: label}
+		return &Args{workflow: "w.yml", speedup: 1, bsldFloor: time.Minute, results: results, rackLabel: label}
 	}
 	require.NoError(t, validate(args("example.com/rack", "out")))
 	require.EqualError(t, validate(args("example.com/rack", "")), "'results.rack-label' requires 'results'")
@@ -181,7 +181,7 @@ func TestAggregateBaseline(t *testing.T) {
 
 func TestValidateProfile(t *testing.T) {
 	args := func(profile, results string) *Args {
-		return &Args{workflow: "w.yml", speedup: 1, results: results, profile: profile}
+		return &Args{workflow: "w.yml", speedup: 1, bsldFloor: time.Minute, results: results, profile: profile}
 	}
 	require.NoError(t, validate(args("", "")))
 	require.NoError(t, validate(args("kueue", "out")))
@@ -194,7 +194,7 @@ func TestValidateProfile(t *testing.T) {
 
 func TestValidateTopologyLabels(t *testing.T) {
 	args := func(keys, results string) *Args {
-		return &Args{workflow: "w.yml", speedup: 1, results: results, topologyKeys: keys}
+		return &Args{workflow: "w.yml", speedup: 1, bsldFloor: time.Minute, results: results, topologyKeys: keys}
 	}
 	require.NoError(t, validate(args("example.com/block, example.com/zone,rack", "out")))
 	require.EqualError(t, validate(args("example.com/block", "")), "'results.topology-labels' requires 'results'")
@@ -204,7 +204,7 @@ func TestValidateTopologyLabels(t *testing.T) {
 
 func TestValidateImageNamespaces(t *testing.T) {
 	args := func(namespaces, results string) *Args {
-		return &Args{workflow: "w.yml", speedup: 1, results: results, imageNS: namespaces}
+		return &Args{workflow: "w.yml", speedup: 1, bsldFloor: time.Minute, results: results, imageNS: namespaces}
 	}
 	require.NoError(t, validate(args("kueue-system, kai-scheduler", "out")))
 	require.EqualError(t, validate(args("kueue-system", "")), "'results.image-namespaces' requires 'results'")
@@ -252,14 +252,14 @@ func TestValidateSpeedup(t *testing.T) {
 }
 
 func TestValidateReportInterval(t *testing.T) {
-	args := &Args{workflow: "w.yml", speedup: 1, results: "out", reportEvery: -time.Minute}
+	args := &Args{workflow: "w.yml", speedup: 1, bsldFloor: time.Minute, results: "out", reportEvery: -time.Minute}
 	require.EqualError(t, validate(args), "'results.report-interval' must not be negative")
 	args.reportEvery = time.Minute
 	require.NoError(t, validate(args))
 }
 
 func TestValidatePushInterval(t *testing.T) {
-	args := &Args{workflow: "w.yml", speedup: 1, results: "out", pushURL: "http://pushgateway:9091"}
+	args := &Args{workflow: "w.yml", speedup: 1, bsldFloor: time.Minute, results: "out", pushURL: "http://pushgateway:9091"}
 	for _, bad := range []time.Duration{0, -time.Second} {
 		args.pushEvery = bad
 		require.EqualError(t, validate(args), "'results.push-interval' must be positive", bad.String())
@@ -269,6 +269,19 @@ func TestValidatePushInterval(t *testing.T) {
 
 	args.pushURL, args.pushEvery = "", 0
 	require.NoError(t, validate(args), "the interval is not used without a Pushgateway")
+}
+
+func TestValidateBSLDFloor(t *testing.T) {
+	args := &Args{workflow: "w.yml", speedup: 1, results: "out"}
+	for _, bad := range []time.Duration{0, -time.Minute} {
+		args.bsldFloor = bad
+		require.EqualError(t, validate(args), "'results.bsld-floor' must be positive", bad.String())
+	}
+	args.bsldFloor = time.Minute
+	require.NoError(t, validate(args))
+
+	args.results, args.bsldFloor = "", 0
+	require.NoError(t, validate(args), "the floor is not used without results")
 }
 
 func TestValidateBind(t *testing.T) {
