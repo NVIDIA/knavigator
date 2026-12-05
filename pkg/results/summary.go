@@ -96,6 +96,13 @@ type Summary struct {
 	WaitByClass []ClassWait `json:"wait_by_class,omitempty"`
 	// ShareByAccount gives each account's share of the GPU-hours; empty without accounts.
 	ShareByAccount []AccountShare `json:"share_by_account,omitempty"`
+	// ShareShortfallMax is the largest negative DeviationWhileWaiting, as a positive number; null
+	// when no account waited while accounts had GPUs in use.
+	ShareShortfallMax *float64 `json:"share_shortfall_max"`
+	// ShareJain is Jain's index over the accounts with a DeviationWhileWaiting, of each one's share
+	// over its target, both summed over its wait; 1 when each got the same part of what it was owed.
+	// Null with no ShareShortfallMax, or when none of those accounts got any GPUs while waiting.
+	ShareJain *float64 `json:"share_jain"`
 	// PodsEvicted counts pods deleted after they were placed and before they finished; schedulers
 	// preempt by deleting pods, and job controllers and cleanup do too.
 	PodsEvicted int `json:"pods_evicted"`
@@ -252,6 +259,7 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	s.JobsByGangSize = byGangSize(pods, jobs, scheduled)
 	s.WaitByClass = byClass(jobs, waitOf, opt.Speedup)
 	s.ShareByAccount = byAccount(pods, jobs, end)
+	s.ShareShortfallMax, s.ShareJain = accountFairness(s.ShareByAccount, pods, jobs, end)
 	s.TraceDigest = traceDigests(jobs)
 	s.Sizes = sizeMetrics(pods, jobs, scheduled, end, opt)
 	s.Overbooking = overbooking(pods, opt.NodeGPUs, end)
