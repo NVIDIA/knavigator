@@ -358,8 +358,13 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 				if curObj.Value == newObj.Value && samePolicy {
 					log.Infof("PriorityClass %s with value %d already exist", curObj.Name, curObj.Value)
 				} else {
-					log.Infof("Updating PriorityClass %s with value %d", newObj.Name, newObj.Value)
-					_, err = task.client.SchedulingV1().PriorityClasses().Update(ctx, newObj, metav1.UpdateOptions{})
+					// The API server rejects an update of the value or the preemption policy, so
+					// the class is replaced. Pods keep the priority they were admitted with.
+					log.Infof("Replacing PriorityClass %s with value %d", newObj.Name, newObj.Value)
+					err = task.client.SchedulingV1().PriorityClasses().Delete(ctx, pc.Name, metav1.DeleteOptions{})
+					if err == nil {
+						_, err = task.client.SchedulingV1().PriorityClasses().Create(ctx, newObj, metav1.CreateOptions{})
+					}
 				}
 			} else if errors.IsNotFound(err) {
 				log.Infof("Creating PriorityClass %s with value %d", newObj.Name, newObj.Value)

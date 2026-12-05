@@ -19,6 +19,9 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +31,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 	corev1 "k8s.io/api/core/v1"
+	schedulingv1 "k8s.io/api/scheduling/v1"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
 )
@@ -481,4 +487,44 @@ func TestParseGPUsDRA(t *testing.T) {
 	require.NotNil(t, nodes[0].GPUs.DRA)
 	require.False(t, *nodes[0].GPUs.DRA)
 	require.Nil(t, nodes[1].GPUs.DRA)
+}
+
+// The API server does not allow a PriorityClass value to change in an update, so a class that
+// exists with another value has to be replaced.
+func TestConfigureReplacesPriorityClassWithAnotherValue(t *testing.T) {
+	existing := &schedulingv1.PriorityClass{Value: 10}
+	existing.Name = "high"
+	existing.APIVersion, existing.Kind = "scheduling.k8s.io/v1", "PriorityClass"
+	var calls []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			_ = json.NewEncoder(w).Encode(existing)
+		case http.MethodDelete:
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]string{"kind": "Status", "apiVersion": "v1", "status": "Success"})
+		case http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(existing)
+		default: // the real API server answers an update of the value with 422
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"kind": "Status", "apiVersion": "v1", "status": "Failure",
+				"message": "value: Forbidden: may not be changed in an update.", "reason": "Invalid", "code": 422})
+		}
+	}))
+	defer ts.Close()
+
+	client, err := kubernetes.NewForConfig(&rest.Config{Host: ts.URL})
+	require.NoError(t, err)
+	value := int32(20)
+	task := &ConfigureTask{
+		BaseTask:            BaseTask{taskType: TaskConfigure, taskID: "configure"},
+		configureTaskParams: configureTaskParams{PriorityClasses: []priorityClass{{Name: "high", Value: &value, Op: OpCreate}}},
+		client:              client,
+	}
+
+	require.NoError(t, task.updatePriorityClasses(context.Background()))
+	require.Equal(t, []string{http.MethodGet, http.MethodDelete, http.MethodPost}, calls)
 }
