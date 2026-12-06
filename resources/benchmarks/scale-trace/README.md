@@ -31,6 +31,7 @@ The configuration gives every scheduler the same chance:
 
 - No scheduler preempts. The priority classes are the trace priority plus 100, so they keep the trace's order. The priority classes set `preemptionPolicy: Never`, so kube-scheduler does not preempt either. The Kueue queue sets preemption to `Never`. Volcano runs without its preempt and reclaim actions. Slurm runs without a `PreemptType`.
 - Quota never limits a job. The Kueue quota is the fleet's GPUs.
+- Volcano packs GPUs. Its binpack weighs `nvidia.com/gpu`; without that weight, single GPU pods spread over many nodes and leave too few whole nodes for a large gang.
 - The nodes publish their GPUs only as the `nvidia.com/gpu` resource by default. With a DRA ResourceSlice as well, a scheduler that reads both counts 16 GPUs per node and can place two 8-GPU pods on one node. Set `BENCHMARK_GPU_DRA=true` only for a scheduler that reads one or the other.
 - The KWOK stage counts each runtime from the container start. A scheduler that updates a running pod does not lengthen its runtime.
 - `-results` fails a run that places more GPUs on a node than it has.
