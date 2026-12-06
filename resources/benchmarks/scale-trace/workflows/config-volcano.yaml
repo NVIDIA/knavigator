@@ -37,7 +37,13 @@ tasks:
             - name: predicates
             - name: proportion
             - name: nodeorder
+            # By default binpack weighs only CPU and memory, so single GPU pods spread out and
+            # leave too few whole nodes for a large gang. Weigh GPUs, as GPU clusters do.
             - name: binpack
+              arguments:
+                binpack.weight: 10
+                binpack.resources: nvidia.com/gpu
+                binpack.resources.nvidia.com/gpu: 10
     deploymentRestarts:
     - namespace: volcano-system
       name: volcano-scheduler

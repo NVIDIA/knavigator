@@ -20,7 +20,8 @@ Every scheduler replays the same [`run-trace.yaml`](workflows/run-trace.yaml) on
 | `workflows/config-kueue.yaml`, `templates/kueue/` | Kueue queue and job template |
 | `workflows/config-volcano.yaml`, `templates/volcano/` | Volcano scheduler settings and job template |
 | `kwok-stage.yaml` | Completes each pod after its runtime, counted from the container start |
-| `kind.yaml` | A kind cluster with the controller-manager rate limit raised |
+| `kind.yaml` | A kind cluster with the controller-manager rate limit raised and GPU packing in kube-scheduler |
+| `kube-scheduler.yaml` | The kube-scheduler configuration that `kind.yaml` mounts |
 | `presets/` | The smoke and high-pressure settings |
 
 slurm-bridge replays the same workflow from its own harness, `hack/benchmark/scale-trace` in the slurm-bridge repository.
@@ -31,6 +32,7 @@ The configuration gives every scheduler the same chance:
 
 - No scheduler preempts. The priority classes are the trace priority plus 100, so they keep the trace's order. The priority classes set `preemptionPolicy: Never`, so kube-scheduler does not preempt either. The Kueue queue sets preemption to `Never`. Volcano runs without its preempt and reclaim actions. Slurm runs without a `PreemptType`.
 - Quota never limits a job. The Kueue quota is the fleet's GPUs.
+- Every scheduler packs GPUs. Without that, single GPU pods spread over many nodes and leave too few whole nodes for a large gang. Volcano's binpack weighs `nvidia.com/gpu`. Kueue admits by quota and leaves placement to kube-scheduler, which [`kind.yaml`](kind.yaml) sets to score `nvidia.com/gpu` with `MostAllocated`. On another cluster, give kube-scheduler the same [`kube-scheduler.yaml`](kube-scheduler.yaml).
 - The nodes publish their GPUs only as the `nvidia.com/gpu` resource by default. With a DRA ResourceSlice as well, a scheduler that reads both counts 16 GPUs per node and can place two 8-GPU pods on one node. Set `BENCHMARK_GPU_DRA=true` only for a scheduler that reads one or the other.
 - The KWOK stage counts each runtime from the container start. A scheduler that updates a running pod does not lengthen its runtime.
 - `-results` fails a run that places more GPUs on a node than it has.
@@ -42,7 +44,7 @@ The trace priorities give the five big gangs priority 1000. A scheduler that hon
 The published runs used a 24-core host with 64 GB of memory and a kind cluster of one control plane and nine workers. A 4096-node run needs:
 
 - Host limits for kind: `fs.inotify.max_user_instances=65535` and `kernel.keys.maxkeys=2000`. With lower limits, kind workers do not register.
-- kube-controller-manager at `--kube-api-qps=200 --kube-api-burst=400`. At the default 20 QPS, the Job controller creates about 7 pods per second, and the run measures pod creation instead of scheduling. [`kind.yaml`](kind.yaml) sets both.
+- kube-controller-manager at `--kube-api-qps=200 --kube-api-burst=400`. At the default 20 QPS, the Job controller creates about 7 pods per second, and the run measures pod creation instead of scheduling. [`kind.yaml`](kind.yaml) sets both. Create the cluster from the repository root, since `kind.yaml` mounts the kube-scheduler configuration by a relative path.
 - KWOK with more workers than its default 4. The published runs raised `podPlayStageParallelism` and `nodeLeaseParallelism` in the KWOK controller's configuration to 16, and ran the controller on the control plane.
 - A node chart that never names a node with an all-digit suffix. Slurm read such names as host numbers and left 22 of 4096 nodes out of its partition, so the 4096-node gang never started. The chart has done this since [#231](https://github.com/NVIDIA/knavigator/pull/231). The run scripts use this checkout's `charts/virtual-nodes`.
 - Memory. Cap each kind node (`docker update --memory`) so one runaway component cannot take the host. The published runs used 20 GB for the control plane and 12 GB for each worker. Keep Prometheus, if you run it, off the node of any large scheduler component.
