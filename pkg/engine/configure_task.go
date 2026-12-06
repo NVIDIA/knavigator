@@ -360,10 +360,22 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 				} else {
 					// The API server rejects an update of the value or the preemption policy, so
 					// the class is replaced. Pods keep the priority they were admitted with.
+					if curObj.GlobalDefault {
+						return fmt.Errorf("%s: refusing to replace PriorityClass %s: it is the cluster's global default", task.ID(), pc.Name)
+					}
+					newObj.Description = curObj.Description
+					newObj.Labels = curObj.Labels
+					newObj.Annotations = curObj.Annotations
 					log.Infof("Replacing PriorityClass %s with value %d", newObj.Name, newObj.Value)
 					err = task.client.SchedulingV1().PriorityClasses().Delete(ctx, pc.Name, metav1.DeleteOptions{})
 					if err == nil {
-						_, err = task.client.SchedulingV1().PriorityClasses().Create(ctx, newObj, metav1.CreateOptions{})
+						if _, err = task.client.SchedulingV1().PriorityClasses().Create(ctx, newObj, metav1.CreateOptions{}); err != nil {
+							// Without a class, pods that name it are rejected, so put the old one back.
+							curObj.ResourceVersion, curObj.UID = "", ""
+							if _, rerr := task.client.SchedulingV1().PriorityClasses().Create(ctx, curObj, metav1.CreateOptions{}); rerr != nil {
+								log.Errorf("failed to restore PriorityClass %s: %v", pc.Name, rerr)
+							}
+						}
 					}
 				}
 			} else if errors.IsNotFound(err) {

@@ -528,3 +528,83 @@ func TestConfigureReplacesPriorityClassWithAnotherValue(t *testing.T) {
 	require.NoError(t, task.updatePriorityClasses(context.Background()))
 	require.Equal(t, []string{http.MethodGet, http.MethodDelete, http.MethodPost}, calls)
 }
+
+// replaceServer serves existing for a GET and records the method of every call and the body of
+// every POST. The first POST fails with 500 when failFirstCreate is set.
+func replaceServer(t *testing.T, existing *schedulingv1.PriorityClass, failFirstCreate bool) (*ConfigureTask, *[]string, *[]schedulingv1.PriorityClass) {
+	var calls []string
+	var created []schedulingv1.PriorityClass
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			_ = json.NewEncoder(w).Encode(existing)
+		case http.MethodDelete:
+			_ = json.NewEncoder(w).Encode(map[string]string{"kind": "Status", "apiVersion": "v1", "status": "Success"})
+		case http.MethodPost:
+			var pc schedulingv1.PriorityClass
+			_ = json.NewDecoder(r.Body).Decode(&pc)
+			created = append(created, pc)
+			if failFirstCreate && len(created) == 1 {
+				w.WriteHeader(http.StatusInternalServerError)
+				_ = json.NewEncoder(w).Encode(map[string]interface{}{"kind": "Status", "apiVersion": "v1", "status": "Failure", "code": 500})
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(pc)
+		}
+	}))
+	t.Cleanup(ts.Close)
+
+	client, err := kubernetes.NewForConfig(&rest.Config{Host: ts.URL, ContentConfig: rest.ContentConfig{ContentType: "application/json"}})
+	require.NoError(t, err)
+	value := int32(20)
+	task := &ConfigureTask{
+		BaseTask:            BaseTask{taskType: TaskConfigure, taskID: "configure"},
+		configureTaskParams: configureTaskParams{PriorityClasses: []priorityClass{{Name: "high", Value: &value, Op: OpCreate}}},
+		client:              client,
+	}
+	return task, &calls, &created
+}
+
+func existingPriorityClass() *schedulingv1.PriorityClass {
+	pc := &schedulingv1.PriorityClass{Value: 10, Description: "team class"}
+	pc.Name = "high"
+	pc.Labels = map[string]string{"team": "a"}
+	pc.Annotations = map[string]string{"owner": "a"}
+	pc.ResourceVersion, pc.UID = "7", "uid-1"
+	pc.APIVersion, pc.Kind = "scheduling.k8s.io/v1", "PriorityClass"
+	return pc
+}
+
+func TestReplacedPriorityClassKeepsItsMetadata(t *testing.T) {
+	task, _, created := replaceServer(t, existingPriorityClass(), false)
+	require.NoError(t, task.updatePriorityClasses(context.Background()))
+	require.Len(t, *created, 1)
+	got := (*created)[0]
+	require.Equal(t, int32(20), got.Value)
+	require.Equal(t, "team class", got.Description)
+	require.Equal(t, map[string]string{"team": "a"}, got.Labels)
+	require.Equal(t, map[string]string{"owner": "a"}, got.Annotations)
+}
+
+func TestReplacePriorityClassRestoresTheOldOneOnFailure(t *testing.T) {
+	task, calls, created := replaceServer(t, existingPriorityClass(), true)
+	require.Error(t, task.updatePriorityClasses(context.Background()))
+	require.Equal(t, []string{http.MethodGet, http.MethodDelete, http.MethodPost, http.MethodPost}, *calls)
+	require.Len(t, *created, 2)
+	restored := (*created)[1]
+	require.Equal(t, int32(10), restored.Value)
+	require.Equal(t, "team class", restored.Description)
+	require.Empty(t, restored.ResourceVersion)
+	require.Empty(t, restored.UID)
+}
+
+func TestReplacePriorityClassRefusesTheGlobalDefault(t *testing.T) {
+	existing := existingPriorityClass()
+	existing.GlobalDefault = true
+	task, calls, _ := replaceServer(t, existing, false)
+	require.ErrorContains(t, task.updatePriorityClasses(context.Background()), "global default")
+	require.Equal(t, []string{http.MethodGet}, *calls, "nothing is deleted")
+}
