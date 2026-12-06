@@ -27,13 +27,15 @@ for ((i = 0; i < ${#args[@]}; i++)); do
     -kubeconfig=* | --kubeconfig=*) KUBECTL+=(--kubeconfig "${args[i]#*=}") ;;
     -kubectx | --kubectx) KUBECTL+=(--context "${args[i + 1]-}") ;;
     -kubectx=* | --kubectx=*) KUBECTL+=(--context "${args[i]#*=}") ;;
-    gpuQuota=* | -var=gpuQuota=* | --var=gpuQuota=*) quota=set ;;
+    nodes=* | -var=nodes=* | --var=nodes=*) nodes=${args[i]##*nodes=} ;;
+    gpuQuota=* | -var=gpuQuota=* | --var=gpuQuota=*) quota=${args[i]##*gpuQuota=} ;;
   esac
 done
-# With the default quota of 512 GPUs, Kueue would admit every job of the 16-node probes trace, and
-# its jobs would queue at kube-scheduler instead of in Kueue.
-if [ "${TRACE:-}" = mix-probes ] && [ -z "${quota:-}" ]; then
-  echo "TRACE=mix-probes needs -var gpuQuota, 8 times -var nodes" >&2
+# The probes need Kueue's quota to match the fleet. With the default of 512 GPUs on the 16-node
+# probes trace, Kueue would admit every job, and its jobs would queue at kube-scheduler instead.
+if [ "${TRACE:-}" = mix-probes ] && ! [[ ${nodes:-} =~ ^[1-9][0-9]*$ && ${quota:-} = $((nodes * 8)) ]]; then
+  echo "TRACE=mix-probes needs -var nodes and -var gpuQuota at 8 times nodes;" \
+    "got nodes=${nodes:-} gpuQuota=${quota:-}" >&2
   exit 1
 fi
 # SubmitObj keeps an existing ClusterQueue, so a quota from an earlier -var gpuQuota would stay.
