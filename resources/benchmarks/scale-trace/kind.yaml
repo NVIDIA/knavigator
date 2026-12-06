@@ -15,11 +15,17 @@
 
 # A kind cluster for the scale trace. The kube-controller-manager QPS is the part that matters:
 # at the default 20 QPS the Job controller creates about 7 pods per second, and a run above a few
-# hundred nodes measures pod creation instead of scheduling.
+# hundred nodes measures pod creation instead of scheduling. kube-scheduler reads
+# kube-scheduler.yaml, which packs GPUs. Create the cluster from the repository root, since kind
+# resolves the mount's relative path from the working directory.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
 - role: control-plane
+  extraMounts:
+  - hostPath: resources/benchmarks/scale-trace/kube-scheduler.yaml
+    containerPath: /etc/kubernetes/scheduler-config.yaml
+    readOnly: true
   kubeadmConfigPatches:
   - |
     kind: ClusterConfiguration
@@ -27,6 +33,15 @@ nodes:
       extraArgs:
         kube-api-qps: "200"
         kube-api-burst: "400"
+    scheduler:
+      extraArgs:
+        config: /etc/kubernetes/scheduler-config.yaml
+      extraVolumes:
+      - name: scheduler-config
+        hostPath: /etc/kubernetes/scheduler-config.yaml
+        mountPath: /etc/kubernetes/scheduler-config.yaml
+        readOnly: true
+        pathType: File
 - role: worker
 - role: worker
 - role: worker
