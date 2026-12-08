@@ -135,23 +135,22 @@ func (task *CheckPodTask) checkPods(ctx context.Context, info *ObjInfo) error {
 	var count int
 	for i := range list.Items {
 		pod := &list.Items[i]
-		for _, r := range re {
-			if r.MatchString(pod.Name) {
-				log.V(4).Infof("Matched pod %s", pod.Name)
-				status := string(pod.Status.Phase)
-				if task.Count != nil && status != task.Status {
-					continue
-				}
-				count++
+		if !matchesAny(re, pod.Name) {
+			continue
+		}
+		log.V(4).Infof("Matched pod %s", pod.Name)
+		status := string(pod.Status.Phase)
+		if task.Count != nil && status != task.Status {
+			continue
+		}
+		count++
 
-				if status != task.Status {
-					return fmt.Errorf("%s: pod %s, status %s, expected %s", task.ID(), pod.Name, status, task.Status)
-				}
+		if status != task.Status {
+			return fmt.Errorf("%s: pod %s, status %s, expected %s", task.ID(), pod.Name, status, task.Status)
+		}
 
-				if err := task.verifyLabels(ctx, pod); err != nil {
-					return err
-				}
-			}
+		if err := task.verifyLabels(ctx, pod); err != nil {
+			return err
 		}
 	}
 
@@ -164,6 +163,17 @@ func (task *CheckPodTask) checkPods(ctx context.Context, info *ObjInfo) error {
 	}
 
 	return nil
+}
+
+// matchesAny reports whether name matches at least one expression, so a pod that matches
+// several is still one pod.
+func matchesAny(re []*regexp.Regexp, name string) bool {
+	for _, r := range re {
+		if r.MatchString(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // watchPods watches statuses of given pods and compares them with the expected status.
