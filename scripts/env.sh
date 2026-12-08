@@ -148,6 +148,6 @@ function deploy_kuberay_operator() {
 
   helm repo add kuberay https://ray-project.github.io/kuberay-helm/
   helm repo update
-  helm install kuberay-operator kuberay/kuberay-operator -n kuberay-system --create-namespace \
+  helm upgrade --install kuberay-operator kuberay/kuberay-operator -n kuberay-system --create-namespace \
     --version=$RAY_VERSION --wait
 }
