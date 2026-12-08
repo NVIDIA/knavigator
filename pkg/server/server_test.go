@@ -132,6 +132,13 @@ func TestWorkflowHandler(t *testing.T) {
 			wantCode: http.StatusInternalServerError,
 			wantBody: "unsupported task type \"Bogus\"\n",
 		},
+		{
+			name:     "workflow with an empty task returns 500",
+			method:   http.MethodPost,
+			body:     strings.NewReader("name: bad\ntasks:\n- \n"),
+			wantCode: http.StatusInternalServerError,
+			wantBody: "empty task\n",
+		},
 	}
 
 	for _, tc := range testCases {

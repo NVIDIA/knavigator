@@ -229,6 +229,9 @@ func (c *Workflow) validate() error {
 		return fmt.Errorf("test %s has no tasks", c.Name)
 	}
 	for i, task := range c.Tasks {
+		if task == nil {
+			return fmt.Errorf("empty task for tasks[%d]", i)
+		}
 		if len(task.ID) == 0 {
 			return fmt.Errorf("missing task ID for tasks[%d]", i)
 		}
