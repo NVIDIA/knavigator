@@ -86,6 +86,9 @@ type virtualNode struct {
 // virtualNodeStep is how many nodes of each type one helm upgrade adds.
 const virtualNodeStep = 128
 
+// managedByLabel marks the PriorityClasses knavigator created, the only ones it replaces.
+const managedByLabel = "app.kubernetes.io/managed-by"
+
 type nodeGPUs struct {
 	Count   int    `yaml:"count" json:"count"`
 	Product string `yaml:"product,omitempty" json:"product,omitempty"`
@@ -345,7 +348,8 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 		case OpCreate:
 			newObj := &schedulingv1.PriorityClass{
 				ObjectMeta: metav1.ObjectMeta{
-					Name: pc.Name,
+					Name:   pc.Name,
+					Labels: map[string]string{managedByLabel: "knavigator"},
 				},
 				Value:            *pc.Value,
 				PreemptionPolicy: pc.PreemptionPolicy,
@@ -360,6 +364,9 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 				} else {
 					// The API server rejects an update of the value or the preemption policy, so
 					// the class is replaced. Pods keep the priority they were admitted with.
+					if curObj.Labels[managedByLabel] != "knavigator" {
+						return fmt.Errorf("%s: PriorityClass %s exists with value %d and was not created by knavigator", task.ID(), pc.Name, curObj.Value)
+					}
 					if curObj.GlobalDefault {
 						return fmt.Errorf("%s: refusing to replace PriorityClass %s: it is the cluster's global default", task.ID(), pc.Name)
 					}

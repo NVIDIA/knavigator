@@ -494,6 +494,7 @@ func TestParseGPUsDRA(t *testing.T) {
 func TestConfigureReplacesPriorityClassWithAnotherValue(t *testing.T) {
 	existing := &schedulingv1.PriorityClass{Value: 10}
 	existing.Name = "high"
+	existing.Labels = map[string]string{managedByLabel: "knavigator"}
 	existing.APIVersion, existing.Kind = "scheduling.k8s.io/v1", "PriorityClass"
 	var calls []string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -529,7 +530,7 @@ func TestConfigureReplacesPriorityClassWithAnotherValue(t *testing.T) {
 	require.Equal(t, []string{http.MethodGet, http.MethodDelete, http.MethodPost}, calls)
 }
 
-// replaceServer serves existing for a GET and records the method of every call and the body of
+// replaceServer serves existing, or 404 when it is nil, for a GET and records the method of every call and the body of
 // every POST. The first POST fails with 500 when failFirstCreate is set.
 func replaceServer(t *testing.T, existing *schedulingv1.PriorityClass, failFirstCreate bool) (*ConfigureTask, *[]string, *[]schedulingv1.PriorityClass) {
 	var calls []string
@@ -539,6 +540,11 @@ func replaceServer(t *testing.T, existing *schedulingv1.PriorityClass, failFirst
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method {
 		case http.MethodGet:
+			if existing == nil {
+				w.WriteHeader(http.StatusNotFound)
+				_ = json.NewEncoder(w).Encode(map[string]interface{}{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "NotFound", "code": 404})
+				return
+			}
 			_ = json.NewEncoder(w).Encode(existing)
 		case http.MethodDelete:
 			_ = json.NewEncoder(w).Encode(map[string]string{"kind": "Status", "apiVersion": "v1", "status": "Success"})
@@ -571,7 +577,7 @@ func replaceServer(t *testing.T, existing *schedulingv1.PriorityClass, failFirst
 func existingPriorityClass() *schedulingv1.PriorityClass {
 	pc := &schedulingv1.PriorityClass{Value: 10, Description: "team class"}
 	pc.Name = "high"
-	pc.Labels = map[string]string{"team": "a"}
+	pc.Labels = map[string]string{"team": "a", managedByLabel: "knavigator"}
 	pc.Annotations = map[string]string{"owner": "a"}
 	pc.ResourceVersion, pc.UID = "7", "uid-1"
 	pc.APIVersion, pc.Kind = "scheduling.k8s.io/v1", "PriorityClass"
@@ -585,7 +591,7 @@ func TestReplacedPriorityClassKeepsItsMetadata(t *testing.T) {
 	got := (*created)[0]
 	require.Equal(t, int32(20), got.Value)
 	require.Equal(t, "team class", got.Description)
-	require.Equal(t, map[string]string{"team": "a"}, got.Labels)
+	require.Equal(t, map[string]string{"team": "a", managedByLabel: "knavigator"}, got.Labels)
 	require.Equal(t, map[string]string{"owner": "a"}, got.Annotations)
 }
 
@@ -606,5 +612,20 @@ func TestReplacePriorityClassRefusesTheGlobalDefault(t *testing.T) {
 	existing.GlobalDefault = true
 	task, calls, _ := replaceServer(t, existing, false)
 	require.ErrorContains(t, task.updatePriorityClasses(context.Background()), "global default")
+	require.Equal(t, []string{http.MethodGet}, *calls, "nothing is deleted")
+}
+
+func TestCreatedPriorityClassIsLabeled(t *testing.T) {
+	task, _, created := replaceServer(t, nil, false)
+	require.NoError(t, task.updatePriorityClasses(context.Background()))
+	require.Len(t, *created, 1)
+	require.Equal(t, "knavigator", (*created)[0].Labels[managedByLabel])
+}
+
+func TestReplacePriorityClassRefusesAForeignClass(t *testing.T) {
+	existing := existingPriorityClass()
+	delete(existing.Labels, managedByLabel)
+	task, calls, _ := replaceServer(t, existing, false)
+	require.ErrorContains(t, task.updatePriorityClasses(context.Background()), "not created by knavigator")
 	require.Equal(t, []string{http.MethodGet}, *calls, "nothing is deleted")
 }
