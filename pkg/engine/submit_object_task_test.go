@@ -19,6 +19,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -529,6 +530,48 @@ func TestSubmitObjTaskExecWithoutParams(t *testing.T) {
 	info, err := eng.GetObjInfo("submit")
 	require.NoError(t, err)
 	require.Len(t, info.Names, 2)
+}
+
+// A ConfigMap has data and no spec. SubmitObj must send the data and leave the spec out.
+func TestSubmitObjTaskExecSendsFieldsOtherThanSpec(t *testing.T) {
+	var mu sync.Mutex
+	var body map[string]interface{}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			mu.Lock()
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Unlock()
+			w.WriteHeader(http.StatusCreated)
+		}
+		fmt.Fprint(w, `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"cm","namespace":"default"}}`)
+	}))
+	defer ts.Close()
+
+	cfg := &rest.Config{Host: ts.URL, ContentConfig: rest.ContentConfig{GroupVersion: &schema.GroupVersion{Version: "v1"}}}
+	client, err := dynamic.NewForConfig(cfg)
+	require.NoError(t, err)
+
+	eng, err := New(nil, nil, true)
+	require.NoError(t, err)
+	tpl := template.Must(template.New("cm").Parse("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n  namespace: default\ndata:\n  key: value\n"))
+	eng.objTypeMap["reg"] = &RegisterObjParams{
+		gvr:    []schema.GroupVersionResource{{Version: "v1", Resource: "configmaps"}},
+		objTpl: []*template.Template{tpl},
+	}
+
+	task, err := newSubmitObjTask(client, eng, &config.Task{
+		ID:     "submit",
+		Type:   TaskSubmitObj,
+		Params: map[string]interface{}{"refTaskId": "reg", "count": 1},
+	})
+	require.NoError(t, err)
+	require.NoError(t, task.Exec(context.Background()))
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Equal(t, map[string]interface{}{"key": "value"}, body["data"])
+	require.NotContains(t, body, "spec")
 }
 
 // Results group jobs by the account and weight that SubmitObj records, from SubmitTrace or from a
