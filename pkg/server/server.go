@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -49,7 +50,10 @@ type Server struct {
 
 // WorkflowHandler runs the YAML workflow in the body of each POST request.
 type WorkflowHandler struct {
-	eng *engine.Eng
+	eng engine.Engine
+	// mu runs one workflow at a time: the runs share eng, and the Reset that ends one run
+	// clears the registered types and objects of the others.
+	mu sync.Mutex
 }
 
 // New returns a Server that listens on bind and port and runs posted workflows with eng.
@@ -116,10 +120,17 @@ func (h *WorkflowHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err = engine.Run(r.Context(), h.eng, &workflow); err != nil {
+	if err = h.run(r.Context(), &workflow); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	w.WriteHeader(http.StatusOK)
+}
+
+// run holds mu until the workflow ends, even when a task panics, so a later request can still run.
+func (h *WorkflowHandler) run(ctx context.Context, workflow *config.Workflow) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return engine.Run(ctx, h.eng, workflow)
 }
