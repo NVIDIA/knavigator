@@ -17,6 +17,8 @@ Knavigator can operate both outside and inside a Kubernetes cluster, leveraging 
 
 To facilitate large-scale experiments without the overhead of running actual user workloads, Knavigator utilizes [KWOK](https://kwok.sigs.k8s.io/) for creating virtual nodes in extensive clusters.
 
+With `-results <dir>`, Knavigator also records how a run went: pod timelines, wait times, GPU utilization and fragmentation, and fairness by job size and account, written to `results.json` and optionally pushed to a Pushgateway. `SubmitTrace` replays seeded or CSV job traces, `-aggregate` summarizes repeated runs, and the [conformance tests](docs/conformance.md) show which workloads each scheduler supports. [Metrics and Dashboards](docs/metrics.md) describes the output.
+
 ## Architecture
 
 ![knavigator architecture](docs/assets/knavigator-design.png)

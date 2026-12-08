@@ -72,6 +72,8 @@ type Recorder struct {
 	// rackLabel is the node label that names each node's rack; empty gives a null
 	// gpu_fragmentation_rack.
 	rackLabel string
+	// bsldFloor is -results.bsld-floor for the interim summaries; zero means DefaultBSLDFloor.
+	bsldFloor time.Duration
 	// info is what the run ran, set by SetRunInfo for manifest.json.
 	info RunInfo
 	// probes are the probes the run ended, set by SetProbes for probes.json.
@@ -248,7 +250,10 @@ func (r *Recorder) partial(ctx context.Context, pods []Pod, jobs []Job, speedup 
 	}
 	nodes, racks, capacity, maxNode := r.gpuCapacity(list)
 	held, _ := r.heldGPUs(nodes)
-	floor := DefaultBSLDFloor
+	floor := r.bsldFloor
+	if floor <= 0 {
+		floor = DefaultBSLDFloor
+	}
 	if speedup > 1 {
 		floor = time.Duration(float64(floor) / speedup)
 	}
@@ -669,6 +674,12 @@ func progress(pods []Pod) int {
 // SetRackLabel names the node label that holds each node's rack, for rack fragmentation.
 func (r *Recorder) SetRackLabel(label string) {
 	r.rackLabel = label
+}
+
+// SetBSLDFloor sets the bounded slowdown floor, in simulated time, for the interim summaries
+// that PushTo and ReportEvery write; Finish takes its own.
+func (r *Recorder) SetBSLDFloor(d time.Duration) {
+	r.bsldFloor = d
 }
 
 // listNodes lists every node once per summary, for gpuCapacity and, at the end of the run, for

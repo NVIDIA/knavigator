@@ -83,6 +83,10 @@ func (p *nodeStateParams) validate(taskType, taskID string, params map[string]in
 		return fmt.Errorf("missing state parameters in %s task %s", taskType, taskID)
 	}
 
+	if _, err := utils.NewPatchData(p.State); err != nil {
+		return fmt.Errorf("%w in %s task %s", err, taskType, taskID)
+	}
+
 	return nil
 }
 

@@ -17,7 +17,10 @@
 
 package utils
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+)
 
 // PatchData contains patches for root and status subresources.
 type PatchData struct {
@@ -50,6 +53,10 @@ func NewPatchData(state map[string]interface{}) (*PatchData, error) {
 		if patch.Status, err = json.Marshal(status); err != nil {
 			return nil, err
 		}
+	}
+
+	if patch.Root == nil && patch.Status == nil {
+		return nil, errors.New("state must have metadata, spec or status; no other field is updated")
 	}
 
 	return patch, nil
