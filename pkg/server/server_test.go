@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -150,6 +151,30 @@ func TestWorkflowHandler(t *testing.T) {
 			require.GreaterOrEqual(t, elapsed, tc.minElapsed)
 		})
 	}
+}
+
+// Two requests at once run one after the other, because the Reset that ends one run clears the
+// registered types and objects of the other.
+func TestWorkflowHandlerRunsOneRequestAtATime(t *testing.T) {
+	t.Parallel()
+
+	h := &WorkflowHandler{eng: newEngine(t)}
+	workflow := strings.Replace(sleepWorkflow, "20ms", "200ms", 1)
+	codes := make(chan int, 2)
+	start := time.Now()
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/workflow", strings.NewReader(workflow)))
+			codes <- rec.Code
+		})
+	}
+	wg.Wait()
+
+	require.GreaterOrEqual(t, time.Since(start), 400*time.Millisecond)
+	require.Equal(t, http.StatusOK, <-codes)
+	require.Equal(t, http.StatusOK, <-codes)
 }
 
 // TestNew checks the address and the routes of the server New builds. The
