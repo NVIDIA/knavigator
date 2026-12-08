@@ -21,7 +21,7 @@
 # "./print_env.sh > env.txt" - prints to file "env.txt"
 
 print_env() {
-echo "**git***"
+echo "***git***"
 if [ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" == "true" ]; then
 git log --decorate -n 1
 else
