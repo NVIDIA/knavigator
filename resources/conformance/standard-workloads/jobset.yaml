@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+apiVersion: jobset.x-k8s.io/v1alpha2
+kind: JobSet
+metadata:
+  name: "{{._NAME_}}"
+  namespace: "{{.namespace}}"
+spec:
+  replicatedJobs:
+  - name: workers
+    replicas: {{.replicas}}
+    template:
+      spec:
+        completions: 1
+        parallelism: 1
+        template:
+          metadata:
+            {{- with .labels}}
+            labels:
+              {{- range $key, $value := .}}
+              {{$key}}: "{{$value}}"
+              {{- end}}
+            {{- end}}
+            annotations:
+              {{- if .ttl }}
+              pod-complete.stage.kwok.x-k8s.io/delay: "{{.ttl}}"
+              pod-complete.stage.kwok.x-k8s.io/jitter-delay: "{{.ttl}}"
+              {{- end }}
+          spec:
+            schedulerName: {{.schedulerName}}
+            containers:
+            - name: test
+              image: {{.image}}
+              imagePullPolicy: IfNotPresent
+              resources:
+                limits:
+                  cpu: "{{.cpu}}"
+                  memory: {{.memory}}
+                  nvidia.com/gpu: "{{.gpu}}"
+                requests:
+                  cpu: "{{.cpu}}"
+                  memory: {{.memory}}
+                  nvidia.com/gpu: "{{.gpu}}"
+            restartPolicy: OnFailure
