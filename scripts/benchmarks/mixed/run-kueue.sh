@@ -21,20 +21,27 @@ REPO_HOME=$(readlink -f $(dirname $(readlink -f "$0"))/../../../)
 # KUBECTL targets the cluster that -kubeconfig and -kubectx name, as knavigator does.
 KUBECTL=(kubectl)
 args=("$@")
+unset nodes quota # only the -var flags set these
 for ((i = 0; i < ${#args[@]}; i++)); do
+  var=
   case ${args[i]} in
     -kubeconfig | --kubeconfig) KUBECTL+=(--kubeconfig "${args[i + 1]-}") ;;
     -kubeconfig=* | --kubeconfig=*) KUBECTL+=(--kubeconfig "${args[i]#*=}") ;;
     -kubectx | --kubectx) KUBECTL+=(--context "${args[i + 1]-}") ;;
     -kubectx=* | --kubectx=*) KUBECTL+=(--context "${args[i]#*=}") ;;
-    nodes=* | -var=nodes=* | --var=nodes=*) nodes=${args[i]##*nodes=} ;;
-    gpuQuota=* | -var=gpuQuota=* | --var=gpuQuota=*) quota=${args[i]##*gpuQuota=} ;;
+    -var | --var) var=${args[i + 1]-} ;;
+    -var=* | --var=*) var=${args[i]#*=} ;;
+  esac
+  case $var in
+    nodes=*) nodes=${var#nodes=} ;;
+    gpuQuota=*) quota=${var#gpuQuota=} ;;
   esac
 done
 # The probes need Kueue's quota to match the fleet. With the default of 512 GPUs on the 16-node
 # probes trace, Kueue would admit every job, and its jobs would queue at kube-scheduler instead.
-if [ "${TRACE:-}" = mix-probes ] && ! [[ ${nodes:-} =~ ^[1-9][0-9]*$ && ${quota:-} = $((nodes * 8)) ]]; then
-  echo "TRACE=mix-probes needs -var nodes and -var gpuQuota at 8 times nodes;" \
+if [ "${TRACE:-}" = mix-probes ] && ! [[ ${nodes:-} =~ ^[1-9][0-9]{0,5}$ && ${quota:-} = $((nodes * 8)) ]]; then
+  echo "TRACE=mix-probes needs -var nodes and -var gpuQuota as whole numbers with no leading" \
+    "zero, nodes from 1 to 999999 and gpuQuota 8 times nodes;" \
     "got nodes=${nodes:-} gpuQuota=${quota:-}" >&2
   exit 1
 fi
