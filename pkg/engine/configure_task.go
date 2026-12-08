@@ -86,6 +86,9 @@ type virtualNode struct {
 // virtualNodeStep is how many nodes of each type one helm upgrade adds.
 const virtualNodeStep = 128
 
+// managedByLabel marks the PriorityClasses knavigator created, the only ones it replaces.
+const managedByLabel = "app.kubernetes.io/managed-by"
+
 type nodeGPUs struct {
 	Count   int    `yaml:"count" json:"count"`
 	Product string `yaml:"product,omitempty" json:"product,omitempty"`
@@ -345,7 +348,8 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 		case OpCreate:
 			newObj := &schedulingv1.PriorityClass{
 				ObjectMeta: metav1.ObjectMeta{
-					Name: pc.Name,
+					Name:   pc.Name,
+					Labels: map[string]string{managedByLabel: "knavigator"},
 				},
 				Value:            *pc.Value,
 				PreemptionPolicy: pc.PreemptionPolicy,
@@ -358,8 +362,28 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 				if curObj.Value == newObj.Value && samePolicy {
 					log.Infof("PriorityClass %s with value %d already exist", curObj.Name, curObj.Value)
 				} else {
-					log.Infof("Updating PriorityClass %s with value %d", newObj.Name, newObj.Value)
-					_, err = task.client.SchedulingV1().PriorityClasses().Update(ctx, newObj, metav1.UpdateOptions{})
+					// The API server rejects an update of the value or the preemption policy, so
+					// the class is replaced. Pods keep the priority they were admitted with.
+					if curObj.Labels[managedByLabel] != "knavigator" {
+						return fmt.Errorf("%s: PriorityClass %s exists with value %d and was not created by knavigator", task.ID(), pc.Name, curObj.Value)
+					}
+					if curObj.GlobalDefault {
+						return fmt.Errorf("%s: refusing to replace PriorityClass %s: it is the cluster's global default", task.ID(), pc.Name)
+					}
+					newObj.Description = curObj.Description
+					newObj.Labels = curObj.Labels
+					newObj.Annotations = curObj.Annotations
+					log.Infof("Replacing PriorityClass %s with value %d", newObj.Name, newObj.Value)
+					err = task.client.SchedulingV1().PriorityClasses().Delete(ctx, pc.Name, metav1.DeleteOptions{})
+					if err == nil {
+						if _, err = task.client.SchedulingV1().PriorityClasses().Create(ctx, newObj, metav1.CreateOptions{}); err != nil {
+							// Without a class, pods that name it are rejected, so put the old one back.
+							curObj.ResourceVersion, curObj.UID = "", ""
+							if _, rerr := task.client.SchedulingV1().PriorityClasses().Create(ctx, curObj, metav1.CreateOptions{}); rerr != nil {
+								log.Errorf("failed to restore PriorityClass %s: %v", pc.Name, rerr)
+							}
+						}
+					}
 				}
 			} else if errors.IsNotFound(err) {
 				log.Infof("Creating PriorityClass %s with value %d", newObj.Name, newObj.Value)
