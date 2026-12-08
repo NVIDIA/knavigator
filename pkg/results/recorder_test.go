@@ -301,3 +301,16 @@ func TestPartialHonorsBSLDFloor(t *testing.T) {
 	require.NoError(t, err)
 	require.InDelta(t, 110.0/60, *s.BSLDMacro, 1e-9)
 }
+
+// An interim summary counts the preemption events so far, as the final one does.
+func TestPartialCountsPreemptionEvents(t *testing.T) {
+	rec, err := Start(context.Background(), fake.NewSimpleClientset(), HarnessOptions{})
+	require.NoError(t, err)
+	defer rec.halt()
+
+	rec.observeEvent(&corev1.Event{ObjectMeta: metav1.ObjectMeta{UID: "e"}, Reason: "Preempted",
+		LastTimestamp: metav1.NewTime(rec.start.Add(time.Second)), Count: 1})
+	s, err := rec.partial(context.Background(), nil, nil, 1)
+	require.NoError(t, err)
+	require.Equal(t, 1, s.PreemptionEvents)
+}

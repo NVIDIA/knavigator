@@ -258,6 +258,7 @@ func (r *Recorder) partial(ctx context.Context, pods []Pod, jobs []Job, speedup 
 		floor = time.Duration(float64(floor) / speedup)
 	}
 	s := Summarize(pods, r.onServerClock(jobs), capacity, latest(r.now(), lastRecorded(pods)), Options{MaxNodeGPUs: maxNode, NodeGPUs: nodes, NodeHeldGPUs: held, NodeRacks: racks, BSLDFloor: floor, Speedup: speedup})
+	s.PreemptionEvents = preemptionEvents(r.eventList())
 	if speedup > 1 {
 		s.ScaleTime(speedup)
 	}
