@@ -38,10 +38,13 @@ type GangSize struct {
 	Complete int `json:"complete"`
 	// WaitSec is the wait of jobs that have started, as in Summary.JobWaitSec.
 	WaitSec Stats `json:"wait_sec"`
+	// GPUHours is the GPU time the size's pods held, evicted ones included, up to the run's end.
+	GPUHours float64 `json:"gpu_hours"`
 }
 
 // byGangSize counts jobs by pod count. placed maps job name to the earliest placement per pod name.
-func byGangSize(pods []Pod, jobs []Job, placed map[string]map[string]time.Time) []GangSize {
+// Pods still running at end count until end.
+func byGangSize(pods []Pod, jobs []Job, placed map[string]map[string]time.Time, end time.Time) []GangSize {
 	byJob := map[string][]Pod{}
 	for _, p := range pods {
 		byJob[p.Job] = append(byJob[p.Job], p)
@@ -58,6 +61,15 @@ func byGangSize(pods []Pod, jobs []Job, placed map[string]map[string]time.Time) 
 			sizes[j.Pods] = g
 		}
 		g.Submitted++
+		for _, p := range byJob[j.Name] {
+			if !p.Scheduled.IsZero() {
+				fin := p.Finished
+				if fin.IsZero() {
+					fin = end
+				}
+				g.GPUHours += p.GPUs * fin.Sub(p.Scheduled).Hours()
+			}
+		}
 		switch {
 		case len(placed[j.Name]) < j.Pods:
 			g.Waiting++
