@@ -374,6 +374,18 @@ func TestNewSubmitObjTask(t *testing.T) {
 	}
 }
 
+// A backslash in podNameFormat, as in the "{{._NAME_}}-\d+-\S+" example, reaches the regexp unchanged.
+func TestGetGenericObjectsKeepsPodNameEscapes(t *testing.T) {
+	podNameTpl, err := template.New("podname").Parse(`{{._NAME_}}-\d+-\S+`)
+	require.NoError(t, err)
+	task := &SubmitObjTask{submitObjTaskParams: submitObjTaskParams{Count: 1, Params: map[string]interface{}{}}}
+
+	_, _, _, podRegexp, err := task.getGenericObjects(&RegisterObjParams{NameFormat: "job1", podNameTpl: podNameTpl})
+	require.NoError(t, err)
+	require.Equal(t, []string{`job1-\d+-\S+`}, podRegexp)
+	require.Regexp(t, podRegexp[0], "job1-0-abcde")
+}
+
 // With canExist, an object that already exists must be skipped while the
 // remaining objects are still created and the task info is registered.
 func TestSubmitObjTaskExecCanExistContinues(t *testing.T) {
