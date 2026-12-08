@@ -195,7 +195,7 @@ func mainInternal() error {
 	var runErr error
 	for _, workflow := range workflows {
 		log.Infof("Starting workflow %s", workflow.Name)
-		if runErr = runWorkflow(ctx, eng, workflow, rec != nil); runErr != nil {
+		if runErr = runWorkflow(ctx, eng, workflow); runErr != nil {
 			break
 		}
 	}
@@ -205,10 +205,9 @@ func mainInternal() error {
 	if stopped {
 		runErr = nil
 	}
-	if rec == nil {
-		return runErr
+	if rec != nil {
+		runErr = writeResults(ctx, eng, rec, &args, runErr, stopped)
 	}
-	runErr = writeResults(ctx, eng, rec, &args, runErr, stopped)
 	// Cleanup waits for the results so running pods are recorded before they are deleted.
 	if err := eng.Reset(context.WithoutCancel(ctx)); runErr == nil {
 		runErr = err
@@ -239,11 +238,9 @@ func writeResults(ctx context.Context, eng *engine.Eng, rec *results.Recorder, a
 	return runErr
 }
 
-// runWorkflow runs a workflow; with deferReset it leaves the engine reset to the caller.
-func runWorkflow(ctx context.Context, eng *engine.Eng, workflow *config.Workflow, deferReset bool) error {
-	if !deferReset {
-		return engine.Run(ctx, eng, workflow)
-	}
+// runWorkflow runs the tasks of a workflow and leaves the engine reset to the caller, so a later
+// workflow can use the types and objects of an earlier one.
+func runWorkflow(ctx context.Context, eng *engine.Eng, workflow *config.Workflow) error {
 	for _, cfg := range workflow.Tasks {
 		if err := eng.RunTask(ctx, cfg); err != nil {
 			return err
