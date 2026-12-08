@@ -18,7 +18,12 @@ set -e
 
 REPO_HOME=$(readlink -f $(dirname $(readlink -f "$0"))/../../../)
 
-# The traces cover about a simulated day, so replay them 60 times faster by default.
-# TRACE=burst replays run-burst.yaml instead of run-mixed.yaml.
-$REPO_HOME/bin/knavigator -speedup 60 "$@" \
+# The day-long traces replay 60 times faster by default. mix-probes runs in real seconds, since the
+# probes' grace periods are real seconds. A -speedup flag overrides either.
+# TRACE=burst or TRACE=mix-probes replays that trace instead of run-mixed.yaml.
+speedup=60
+if [ "${TRACE:-}" = mix-probes ]; then
+  speedup=1
+fi
+$REPO_HOME/bin/knavigator -speedup $speedup "$@" \
   -workflow "$REPO_HOME/resources/benchmarks/mixed/workflows/{config-nodes.yaml,config-volcano.yaml,run-${TRACE:-mixed}.yaml}"

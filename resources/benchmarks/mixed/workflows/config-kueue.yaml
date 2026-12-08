@@ -32,7 +32,9 @@ tasks:
   type: RegisterObj
   params:
     template: "resources/benchmarks/mixed/templates/kueue/job.yaml"
-    nameFormat: "job{{._ENUM_}}"
+    # A probe Job of run-mix-probes.yaml is named after its class, so its events.jsonl Job line and
+    # its pods' job label name the same job.
+    nameFormat: "{{with .probes}}{{with index . $.class}}{{$.class}}{{else}}job{{$._ENUM_}}{{end}}{{else}}job{{._ENUM_}}{{end}}"
     podNameFormat: "{{._NAME_}}-[a-z0-9]+"
     podCount: "{{.gangSize}}"
 - id: create-resource-flavor
