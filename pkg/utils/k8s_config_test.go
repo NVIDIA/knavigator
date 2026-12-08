@@ -19,6 +19,7 @@ package utils
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -153,30 +154,40 @@ func TestGetK8sConfig(t *testing.T) {
 	}
 }
 
-func TestUpdateFileLocation(t *testing.T) {
-	testCases := []struct {
-		name         string
-		path         string
-		expextedPath string
-	}{
-		{
-			name: "Case 1: empty path",
-		},
-		{
-			name:         "Case 2: abs path",
-			path:         "/my/config",
-			expextedPath: "/my/config",
-		},
-		{
-			name:         "Case 3: relative path",
-			path:         "config",
-			expextedPath: "/my/dir/config",
-		},
+// Relative file paths in a kubeconfig are relative to its directory, as in kubectl, not to the
+// working directory.
+func TestGetK8sConfigResolvesRelativePaths(t *testing.T) {
+	_ = os.Unsetenv("KUBECONFIG")
+	dir := t.TempDir()
+	for _, name := range []string{"ca.crt", "client.crt", "client.key"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o600))
 	}
+	kubeCfg := `
+apiVersion: v1
+kind: Config
+clusters:
+- name: k3s
+  cluster:
+    server: https://10.10.10.4:8443
+    certificate-authority: ca.crt
+users:
+- name: admin
+  user:
+    client-certificate: client.crt
+    client-key: client.key
+contexts:
+- name: k3s
+  context:
+    cluster: k3s
+    user: admin
+current-context: k3s
+`
+	cfgPath := filepath.Join(dir, "config")
+	require.NoError(t, os.WriteFile(cfgPath, []byte(kubeCfg), 0o600))
 
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.expextedPath, updateFileLocation(tc.path, "/my/dir"))
-		})
-	}
+	cfg, err := GetK8sConfig(&config.KubeConfig{KubeConfigPath: cfgPath})
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(dir, "ca.crt"), cfg.CAFile)
+	require.Equal(t, filepath.Join(dir, "client.crt"), cfg.CertFile)
+	require.Equal(t, filepath.Join(dir, "client.key"), cfg.KeyFile)
 }

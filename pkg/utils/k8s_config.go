@@ -19,7 +19,6 @@ package utils
 
 import (
 	"fmt"
-	"path/filepath"
 
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -48,18 +47,13 @@ func GetK8sConfig(cfg *cfg.KubeConfig) (*rest.Config, error) {
 		// An explicit path wins over KUBECONFIG; GlobalFile would only be a fallback to it.
 		configAccess.LoadingRules.ExplicitPath = cfg.KubeConfigPath
 	}
+	// Read relative file paths, such as certificate-authority, from the kubeconfig's directory,
+	// as kubectl does; NewDefaultPathOptions leaves them relative to the working directory.
+	configAccess.LoadingRules.DoNotResolvePaths = false
 
 	config, err := configAccess.GetStartingConfig()
 	if err != nil {
 		return nil, err
-	}
-	// update cert file location if needed
-	for _, info := range config.AuthInfos {
-		if len(info.LocationOfOrigin) != 0 {
-			dir := filepath.Dir(info.LocationOfOrigin)
-			info.ClientCertificate = updateFileLocation(info.ClientCertificate, dir)
-			info.ClientKey = updateFileLocation(info.ClientKey, dir)
-		}
 	}
 
 	if len(cfg.KubeCtx) != 0 {
@@ -89,13 +83,4 @@ func validateKubeContext(config *clientcmdapi.Config, kubectx string) error {
 	}
 
 	return fmt.Errorf("no kubecontext %q", kubectx)
-}
-
-func updateFileLocation(name, dir string) string {
-	// if absolute name - do not change
-	if len(name) == 0 || filepath.IsAbs(name) {
-		return name
-	}
-	// append to dir
-	return filepath.Join(dir, name)
 }
