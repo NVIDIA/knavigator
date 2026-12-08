@@ -214,6 +214,11 @@ func (task *SubmitTraceTask) validate(params map[string]interface{}) error {
 		if c.Jobs == 0 || c.Jobs < -1 || c.Runtime.Max <= 0 || c.Runtime.Sigma < 0 || len(c.GPUs) == 0 {
 			return fmt.Errorf("%s: class %q needs jobs (-1 runs until stopped), positive runtime.max, and gpus", task.ID(), c.Name)
 		}
+		for _, gpus := range c.GPUs {
+			if gpus <= 0 {
+				return fmt.Errorf("%s: class %q has gpus %d; counts must be positive", task.ID(), c.Name, gpus)
+			}
+		}
 		if c.ArrivalInterval < 0 || c.Start < 0 {
 			return fmt.Errorf("%s: class %q has a negative arrivalInterval or start", task.ID(), c.Name)
 		}

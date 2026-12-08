@@ -63,8 +63,8 @@ func (task *SleepTask) validate(params map[string]interface{}) error {
 		return fmt.Errorf("%s: failed to parse parameters: %w", task.ID(), err)
 	}
 
-	if task.Timeout == 0 {
-		return fmt.Errorf("%s: 'timeout' parameter have value", task.ID())
+	if task.Timeout <= 0 {
+		return fmt.Errorf("%s: 'timeout' must be a positive duration", task.ID())
 	}
 
 	return nil

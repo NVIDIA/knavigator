@@ -19,10 +19,17 @@ package engine
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 )
 
 // A second run on the same engine, as the server does, reuses task IDs of the first.
@@ -43,4 +50,24 @@ func TestResetClearsRegistry(t *testing.T) {
 			require.NoError(t, eng.SetObjInfo("submit", &ObjInfo{}))
 		})
 	}
+}
+
+// A cleanup that times out must not leave its goroutine blocked, since the server resets on every request.
+func TestResetTimeoutDoesNotLeakGoroutine(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	defer ts.CloseClientConnections()
+	client, err := dynamic.NewForConfig(&rest.Config{Host: ts.URL})
+	require.NoError(t, err)
+
+	eng, err := New(nil, &CleanupInfo{Enabled: true, Timeout: 30 * time.Millisecond}, true)
+	require.NoError(t, err)
+	eng.dynamicClient = client
+	eng.objInfoMap["submit"] = NewObjInfo([]string{"x"}, "ns", []schema.GroupVersionResource{{Version: "v1", Resource: "pods"}}, 0)
+
+	require.ErrorIs(t, eng.Reset(context.Background()), context.DeadlineExceeded)
+
+	require.Eventually(t, func() bool {
+		buf := make([]byte, 1<<20)
+		return !strings.Contains(string(buf[:runtime.Stack(buf, true)]), "(*Eng).Reset.func")
+	}, 5*time.Second, 20*time.Millisecond, "the cleanup goroutine is still blocked")
 }
