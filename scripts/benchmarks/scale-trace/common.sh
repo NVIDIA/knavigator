@@ -14,8 +14,8 @@
 # limitations under the License.
 
 # Sourced by the run-*.sh scripts. run_trace SCHEDULER [knavigator flags...] builds the fleet,
-# configures the scheduler and replays the trace. PRESET=smoke or PRESET=pressure loads
-# resources/benchmarks/scale-trace/presets/$PRESET.env; environment variables and -var flags
+# configures the scheduler and replays the trace. PRESET=smoke, pressure or pressure-512
+# loads resources/benchmarks/scale-trace/presets/$PRESET.env; environment variables and -var flags
 # win over it.
 
 REPO_HOME=$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")
