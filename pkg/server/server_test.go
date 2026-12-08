@@ -18,6 +18,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -27,8 +28,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/NVIDIA/knavigator/pkg/config"
 	"github.com/NVIDIA/knavigator/pkg/engine"
 )
 
@@ -175,6 +178,36 @@ func TestWorkflowHandlerRunsOneRequestAtATime(t *testing.T) {
 	require.GreaterOrEqual(t, time.Since(start), 400*time.Millisecond)
 	require.Equal(t, http.StatusOK, <-codes)
 	require.Equal(t, http.StatusOK, <-codes)
+}
+
+// panicEngine panics in every task, as a task with a bug does.
+type panicEngine struct{}
+
+func (panicEngine) RunTask(context.Context, *config.Task) error { panic("task bug") }
+func (panicEngine) Reset(context.Context) error                 { return nil }
+func (panicEngine) DeleteAllObjects(context.Context)            {}
+
+// A request whose task panics must not keep the next request waiting forever. net/http recovers
+// the panic of a handler, so the server goes on.
+func TestWorkflowHandlerRunsAfterAPanic(t *testing.T) {
+	t.Parallel()
+
+	h := &WorkflowHandler{eng: panicEngine{}}
+	post := func() {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/workflow", strings.NewReader(sleepWorkflow)))
+	}
+	require.Panics(t, post)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		assert.Panics(t, post)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second request still waits for the first")
+	}
 }
 
 // TestNew checks the address and the routes of the server New builds. The
