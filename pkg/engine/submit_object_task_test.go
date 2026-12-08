@@ -485,6 +485,19 @@ func TestSubmitObjTaskExecTracksObjectsCreatedBeforeAFailure(t *testing.T) {
 	require.Equal(t, "default", info.Namespace)
 }
 
+// A document that renders empty is an error, not a nil object that Exec would dereference.
+func TestGetGenericObjectsRejectsAnEmptyDocument(t *testing.T) {
+	objTpl, err := template.New("cm").Parse("{{if .withcm}}\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n{{end}}\n")
+	require.NoError(t, err)
+	task := &SubmitObjTask{
+		BaseTask:            BaseTask{taskType: TaskSubmitObj, taskID: "submit"},
+		submitObjTaskParams: submitObjTaskParams{Count: 1, Params: map[string]interface{}{"withcm": false}},
+	}
+
+	_, _, _, _, err = task.getGenericObjects(&RegisterObjParams{objTpl: []*template.Template{objTpl}})
+	require.EqualError(t, err, "SubmitObj/submit: document 1 of the template renders no object")
+}
+
 // A task without a 'params' map must still submit objects whose names come
 // from nameFormat, since generating the names adds _ENUM_ to the params.
 func TestSubmitObjTaskExecWithoutParams(t *testing.T) {

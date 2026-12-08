@@ -230,6 +230,10 @@ func (task *SubmitObjTask) getGenericObjects(regObjParams *RegisterObjParams) ([
 			if err = yaml.Unmarshal(data, &objs[i][j]); err != nil {
 				return nil, nil, 0, nil, err
 			}
+			// A document wrapped in an if that is false renders nothing.
+			if objs[i][j] == nil {
+				return nil, nil, 0, nil, fmt.Errorf("%s: document %d of the template renders no object", task.ID(), j+1)
+			}
 		}
 
 		if regObjParams.podNameTpl != nil {
