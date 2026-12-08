@@ -20,6 +20,11 @@ tasks:
   type: SubmitTrace
   params:
     refTaskId: register
+    # On Kueue with QUEUES=account, each account's ClusterQueue takes its weight from the same -var.
+    fairShareWeights:
+      inference: ${inferenceWeight:-1}
+      research: ${researchWeight:-1}
+      trading: ${tradingWeight:-1}
     # This seed gives a typical draw (1427 pods, 51 gangs, eight 48-pod gangs, about 10400
     # GPU-hours); seed 0 is unusually light, with three 48-pod gangs.
     seed: 648
