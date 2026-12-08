@@ -17,6 +17,8 @@
 
 package utils
 
+import "fmt"
+
 // IsSubset reports whether obj holds every key in subset with an equal value, comparing nested
 // maps the same way. A nil value in subset requires the key to be absent from obj, a list only
 // requires a list, and integers compare equal across int, int32 and int64.
@@ -73,10 +75,12 @@ func IsSubset(obj, subset map[string]interface{}) bool {
 	return true
 }
 
+// convert turns the keys of a YAML map into strings. YAML reads an unquoted key such as 1 or true
+// as a number or a bool, while the keys of a Kubernetes object are always strings.
 func convert(in map[interface{}]interface{}) map[string]interface{} {
 	out := make(map[string]interface{})
 	for k, v := range in {
-		out[k.(string)] = v
+		out[fmt.Sprint(k)] = v
 	}
 	return out
 }

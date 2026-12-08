@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 )
 
 func TestIsSubset(t *testing.T) {
@@ -161,6 +162,14 @@ func TestIsSubset(t *testing.T) {
 			require.Equal(t, tc.match, IsSubset(tc.obj, tc.subset))
 		})
 	}
+}
+
+// YAML reads the unquoted keys 1 and true as a number and a bool, while the object has string keys.
+func TestIsSubsetNonStringKeys(t *testing.T) {
+	var subset map[string]interface{}
+	require.NoError(t, yaml.Unmarshal([]byte("data:\n  1: one\n  true: yes\n"), &subset))
+	obj := map[string]interface{}{"data": map[string]interface{}{"1": "one", "true": "yes"}}
+	require.True(t, IsSubset(obj, subset))
 }
 
 func TestToInt64(t *testing.T) {
