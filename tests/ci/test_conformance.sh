@@ -24,6 +24,9 @@ SCHEDULER=${1:?usage: $0 <scheduler>}
 # Install KWOK node simulator
 deploy_kwok
 
+# The standard-workloads test submits a JobSet. Install JobSet before any test adds KWOK nodes.
+"$REPO_HOME/scripts/schedulers/jobset.sh"
+
 # The default scheduler (k8s) needs no install
 if [ -f "$REPO_HOME/scripts/schedulers/$SCHEDULER.sh" ]; then
   "$REPO_HOME/scripts/schedulers/$SCHEDULER.sh"
