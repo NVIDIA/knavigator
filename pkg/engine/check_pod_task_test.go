@@ -20,6 +20,9 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"testing"
 	"time"
@@ -27,6 +30,8 @@ import (
 	"github.com/stretchr/testify/require"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
 	"github.com/NVIDIA/knavigator/pkg/utils"
@@ -186,6 +191,29 @@ func TestVerifyPod(t *testing.T) {
 		task.verifyPod(context.Background(), re, podMap, 2, pod("job-1", v1.PodRunning), errs)
 		require.Empty(t, errs)
 	})
+}
+
+func TestVerifyLabelsChecksFinishedPods(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"apiVersion":"v1","kind":"Node","metadata":{"name":"n1","labels":{"zone":"b"}}}`)
+	}))
+	defer ts.Close()
+	client, err := kubernetes.NewForConfig(&rest.Config{Host: ts.URL})
+	require.NoError(t, err)
+
+	task := &CheckPodTask{
+		BaseTask:           BaseTask{taskType: TaskCheckPod, taskID: "check"},
+		checkPodTaskParams: checkPodTaskParams{Status: string(v1.PodSucceeded), NodeLabels: map[string]string{"zone": "a"}},
+		client:             client,
+	}
+	pod := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "job-0"}, Spec: v1.PodSpec{NodeName: "n1"}, Status: v1.PodStatus{Phase: v1.PodSucceeded}}
+	require.EqualError(t, task.verifyLabels(context.Background(), pod),
+		"CheckPod/check: pod 'job-0' was scheduled on node 'n1' without label 'zone=a'")
+
+	// A pod that was never bound has no node to check.
+	pod.Spec.NodeName = ""
+	require.NoError(t, task.verifyLabels(context.Background(), pod))
 }
 
 // watchPods reads one result and returns, so a handler that reports after that must not block.

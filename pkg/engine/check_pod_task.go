@@ -227,7 +227,8 @@ func (task *CheckPodTask) watchPods(ctx context.Context, info *ObjInfo) error {
 }
 
 func (task *CheckPodTask) verifyLabels(ctx context.Context, pod *v1.Pod) error {
-	if len(task.NodeLabels) == 0 || pod.Status.Phase != v1.PodRunning {
+	// Only a pod that was never bound has no node to check; a finished pod ran on one too.
+	if len(task.NodeLabels) == 0 || pod.Spec.NodeName == "" {
 		return nil
 	}
 
