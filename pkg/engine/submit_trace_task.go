@@ -276,6 +276,17 @@ func (c traceClass) validateLoad() error {
 	if set.Count == 0 && (set.Prefix != "" || set.MinJobs != 0 || set.Distribution != (accountSet{}).Distribution) {
 		return fmt.Errorf("accountSet needs a count")
 	}
+	// pickWeighted gives every job to the last account when the weights do not sum to a positive number.
+	var total float64
+	for _, a := range c.Accounts {
+		if !(a.Weight >= 0) {
+			return fmt.Errorf("account %q has weight %g; weights must not be negative", a.Name, a.Weight)
+		}
+		total += a.Weight
+	}
+	if len(c.Accounts) != 0 && (total == 0 || math.IsInf(total, 0)) {
+		return fmt.Errorf("accounts need a positive weight")
+	}
 	if set.Count > 0 {
 		if len(c.Accounts) != 0 {
 			return fmt.Errorf("use accounts or accountSet, not both")
