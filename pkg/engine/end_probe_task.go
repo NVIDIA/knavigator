@@ -168,9 +168,9 @@ func (task *EndProbeTask) waitJobs(ctx context.Context) error {
 		return ctx.Err()
 	}
 	if !listed && listErr != nil {
-		log.Warningf("%s: the Jobs of probe %q did not finish in %v: cannot list Jobs: %v", task.ID(), task.Capability, task.Timeout, listErr)
+		log.ErrorS(listErr, "Probe Jobs did not finish: cannot list Jobs", "taskID", task.ID(), "capability", task.Capability, "timeout", task.Timeout)
 	} else {
-		log.Warningf("%s: the Jobs of probe %q did not finish in %v", task.ID(), task.Capability, task.Timeout)
+		log.InfoS("Probe Jobs did not finish", "taskID", task.ID(), "capability", task.Capability, "timeout", task.Timeout)
 	}
 	return nil
 }
