@@ -8,6 +8,7 @@ Tasks are defined in a YAML format, in workflow files or in HTTP requests to the
 - Check the spec and status of custom resource objects
 - Check the spec and status of nodes
 - Check the spec and status of pods
+- Check the events of objects and their pods
 - Sleep for a specified duration
 - End a capability probe for `probes.json`
 
@@ -162,3 +163,22 @@ Put `EndProbe` after the last wait of the probe and before each task that delete
 A probe Job line takes its job from the name of the Job. For probe jobs in a `SubmitTrace`, give each probe job its own class and name the probe objects after the class with `nameFormat`. Then the Job name and the `job` label of its pods are the same. One `nameFormat` names the objects of all classes of the template. If other classes have more than one job, use a Go template condition on `.class` that gives each probe object its class and each other object a number, such as `job{{._ENUM_}}`.
 
 The mixed benchmark's templates set the `probe` and `job` labels for the classes that its `probes` parameter lists, as in [`run-mix-probes.yaml`](../resources/benchmarks/mixed/workflows/run-mix-probes.yaml); the other templates in this repository do not set the Suite labels. For a probe, use a template that sets the `probe` and `job` labels, and `tenant` when the probe compares tenants, on the Job and on its pod template. See [Event Log](metrics.md#event-log).
+
+## CheckEvent
+
+`CheckEvent` checks that an event about the objects of a `SubmitObj` task, or about the objects that they create, has a message that matches a regular expression. Use it to check what a user sees when a workload does not run, for example the reason that a scheduler holds it.
+
+```yaml
+- id: reason
+  type: CheckEvent
+  params:
+    refTaskId: job
+    message: '\b(quota|queue)\b'
+    timeout: 1m
+```
+
+- `refTaskId` is the ID of the `SubmitObj` task.
+- `message` is a regular expression. An event passes the check when its message matches and it is about an object of the task, or about an object whose name starts with the name of an object of the task and `-`. Controllers name the objects that they create in this way, such as the pods of a Job or the PodGroup of a Volcano Job.
+- `timeout` is optional. With it, the task checks the events every second until one matches, for at most `timeout`. Without it, the task checks once. `-speedup` does not change `timeout`.
+
+When no event matches, the task fails, and its error shows the message of one event about the objects that did not match, a Warning event if there is one. A failed list of events does not stop the wait. The task fails with the list error only when no list succeeded. Kubernetes deletes events after one hour by default, so check soon after the workload is submitted.

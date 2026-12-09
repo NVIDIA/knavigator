@@ -182,6 +182,16 @@ func (eng *Eng) GetTask(cfg *config.Task) (Runnable, error) {
 		}
 		return task, nil
 
+	case TaskCheckEvent:
+		task, err := newCheckEventTask(eng.k8sClient, eng, cfg)
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := eng.objInfoMap[task.RefTaskID]; !ok {
+			return nil, fmt.Errorf("%s: unreferenced task ID %s", task.ID(), task.RefTaskID)
+		}
+		return task, nil
+
 	case TaskCheckConfigmap:
 		task, err := newCheckConfigmapTask(eng.k8sClient, cfg)
 		if err != nil {
