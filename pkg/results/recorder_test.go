@@ -282,3 +282,22 @@ func TestAbortStopsPartialReports(t *testing.T) {
 	after, _ := filepath.Glob(filepath.Join(dir, "partial-*.json"))
 	require.Equal(t, before, after, "no partial reports after Abort")
 }
+
+func TestPartialHonorsBSLDFloor(t *testing.T) {
+	rec, err := Start(context.Background(), fake.NewSimpleClientset(), HarnessOptions{})
+	require.NoError(t, err)
+	defer rec.halt()
+
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	jobs := []Job{{Name: "default/a", Namespace: "default", Submitted: t0, Pods: 1, PodRegexp: "a-[0-9]+"}}
+	pods := []Pod{{Namespace: "default", Name: "a-0", GPUs: 1, Created: t0, Scheduled: t0.Add(50 * time.Second), Finished: t0.Add(110 * time.Second)}}
+
+	s, err := rec.partial(context.Background(), pods, jobs, 1)
+	require.NoError(t, err)
+	require.InDelta(t, 1.0, *s.BSLDMacro, 1e-9, "the default 10 minute floor clamps a 60s run")
+
+	rec.SetBSLDFloor(time.Second)
+	s, err = rec.partial(context.Background(), pods, jobs, 1)
+	require.NoError(t, err)
+	require.InDelta(t, 110.0/60, *s.BSLDMacro, 1e-9)
+}

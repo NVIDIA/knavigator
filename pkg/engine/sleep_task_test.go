@@ -38,7 +38,14 @@ func TestSleepParams(t *testing.T) {
 		{
 			name:   "Case 1: No parameters map",
 			params: nil,
-			err:    "Sleep/sleep: 'timeout' parameter have value",
+			err:    "Sleep/sleep: 'timeout' must be a positive duration",
+		},
+		{
+			name: "Case 1b: Negative timeout",
+			params: map[string]interface{}{
+				"timeout": "-5s",
+			},
+			err: "Sleep/sleep: 'timeout' must be a positive duration",
 		},
 		{
 			name: "Case 2: Invalid timeout value",

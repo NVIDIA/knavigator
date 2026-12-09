@@ -172,6 +172,7 @@ func mainInternal() error {
 			return err
 		}
 		rec.SetRackLabel(args.rackLabel)
+		rec.SetBSLDFloor(args.bsldFloor)
 		rec.SetRunInfo(results.RunInfo{
 			Profile:         args.profile,
 			TopologyLabels:  splitList(args.topologyKeys),
@@ -434,6 +435,10 @@ func validate(args *Args) error {
 
 	if len(args.results) != 0 && len(args.workflow) == 0 {
 		return fmt.Errorf("'results' requires 'workflow'")
+	}
+	// A zero floor makes the slowdown of a job with no measured runtime infinite, which results.json cannot encode.
+	if len(args.results) != 0 && args.bsldFloor <= 0 {
+		return fmt.Errorf("'results.bsld-floor' must be positive")
 	}
 
 	if len(args.rackLabel) != 0 {
