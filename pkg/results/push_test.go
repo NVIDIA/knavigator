@@ -185,6 +185,27 @@ func TestPusher(t *testing.T) {
 	requireState(t, srv, stateComplete)
 }
 
+func TestPusherDropsStaleSummaryValues(t *testing.T) {
+	srv := &pushed{}
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	p := NewPusher(ts.URL, "r4")
+
+	// Every job submitted so far has finished, so the interim summary has bsld_macro.
+	m := 1.5
+	p.setSummary(Summary{Sizes: Sizes{BSLDMacro: &m}})
+	require.NoError(t, p.Push(context.Background(), nil))
+	srv.mu.Lock()
+	require.Equal(t, 1.5, srv.value("knavigator_bsld_macro", nil))
+	srv.mu.Unlock()
+
+	// A job submitted later never finished, so the final summary has none.
+	require.NoError(t, p.Final(context.Background(), Summary{}, nil))
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	require.Equal(t, -1.0, srv.value("knavigator_bsld_macro", nil), "the interim value must not outlive the final summary")
+}
+
 func TestPusherAbort(t *testing.T) {
 	srv := &pushed{}
 	ts := httptest.NewServer(srv)
