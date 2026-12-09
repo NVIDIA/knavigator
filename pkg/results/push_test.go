@@ -185,6 +185,32 @@ func TestPusher(t *testing.T) {
 	requireState(t, srv, stateComplete)
 }
 
+func TestPusherDropsStaleSummaryValues(t *testing.T) {
+	srv := &pushed{}
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	p := NewPusher(ts.URL, "r4")
+
+	// Every job submitted so far has finished, so the interim summary has bsld_macro.
+	m := 1.5
+	p.setSummary(Summary{Sizes: Sizes{BSLDMacro: &m},
+		ShareByAccount: []AccountShare{{Account: "a", Jobs: 1}, {Account: "b", Jobs: 2}}})
+	require.NoError(t, p.Push(context.Background(), nil))
+	srv.mu.Lock()
+	require.Equal(t, 1.5, srv.value("knavigator_bsld_macro", nil))
+	require.Equal(t, 2.0, srv.value("knavigator_share_by_account_jobs", map[string]string{"account": "b"}))
+	srv.mu.Unlock()
+
+	// A job submitted later never finished, so the final summary has no bsld_macro, and
+	// account b is gone from it.
+	require.NoError(t, p.Final(context.Background(), Summary{ShareByAccount: []AccountShare{{Account: "a", Jobs: 3}}}, nil))
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	require.Equal(t, -1.0, srv.value("knavigator_bsld_macro", nil), "the interim value must not outlive the final summary")
+	require.Equal(t, 3.0, srv.value("knavigator_share_by_account_jobs", map[string]string{"account": "a"}))
+	require.Equal(t, -1.0, srv.value("knavigator_share_by_account_jobs", map[string]string{"account": "b"}), "a row the final summary lacks must not be pushed")
+}
+
 func TestPusherAbort(t *testing.T) {
 	srv := &pushed{}
 	ts := httptest.NewServer(srv)
