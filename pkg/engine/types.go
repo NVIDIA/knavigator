@@ -41,6 +41,7 @@ const (
 	TaskSleep          = "Sleep"
 	TaskPause          = "Pause"
 	TaskEndProbe       = "EndProbe"
+	TaskCheckEvent     = "CheckEvent"
 
 	OpCreate    = "create"
 	OpDelete    = "delete"
