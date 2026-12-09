@@ -14,7 +14,8 @@
 # limitations under the License.
 
 # One account's ClusterQueue: no quota of its own, so it borrows everything from its Cohort, and
-# fair sharing weighs its share by weight. Fair sharing does not use borrowWithinCohort.
+# fair sharing weighs its share by weight. Fair sharing does not use borrowWithinCohort. As with the
+# one team queue, a job preempts only jobs of lower priority, so training never preempts inference.
 apiVersion: kueue.x-k8s.io/v1beta2
 kind: ClusterQueue
 metadata:
@@ -38,5 +39,5 @@ spec:
       - name: "nvidia.com/gpu"
         nominalQuota: 0
   preemption:
-    reclaimWithinCohort: Any
+    reclaimWithinCohort: LowerPriority
     withinClusterQueue: LowerPriority

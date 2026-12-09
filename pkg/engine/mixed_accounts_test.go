@@ -163,7 +163,7 @@ func TestMixedAccountQueues(t *testing.T) {
 					"cohortName":        "mixed",
 					"fairSharing":       map[string]interface{}{"weight": fmt.Sprint(tc.weights[a])},
 					"resourceGroups":    quotaSpec(r.flavor, 0, 0, 0, 0),
-					"preemption":        map[string]interface{}{"reclaimWithinCohort": "Any", "withinClusterQueue": "LowerPriority"},
+					"preemption":        map[string]interface{}{"reclaimWithinCohort": "LowerPriority", "withinClusterQueue": "LowerPriority"},
 				}, r.clusterQs[a], a)
 				require.Equal(t, "default/"+a, r.localQs[a])
 			}
