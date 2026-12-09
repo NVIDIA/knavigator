@@ -70,20 +70,19 @@ function wait_for_pods() {
 
 # KWOK
 #
-function deploy_kwok() {
-  KWOK_REPO=kubernetes-sigs/kwok
-  # Get latest
-  KWOK_LATEST_RELEASE=$(curl -s "https://api.github.com/repos/${KWOK_REPO}/releases/latest" | jq -r '.tag_name')
+KWOK_RELEASE="v0.8.0"
+KWOK_REPO=kubernetes-sigs/kwok
 
-  printGreen Deploying KWOK $KWOK_LATEST_RELEASE
+function deploy_kwok() {
+  printGreen Deploying KWOK $KWOK_RELEASE
 
   # Deploy KWOK controller
-  kubectl apply -f https://github.com/${KWOK_REPO}/releases/download/${KWOK_LATEST_RELEASE}/kwok.yaml
+  kubectl apply -f https://github.com/${KWOK_REPO}/releases/download/${KWOK_RELEASE}/kwok.yaml
 
   # Deploy and adjust the stages
-  kubectl apply -f https://github.com/${KWOK_REPO}/releases/download/${KWOK_LATEST_RELEASE}/stage-fast.yaml
-  kubectl apply -f https://github.com/${KWOK_REPO}/raw/${KWOK_LATEST_RELEASE}/kustomize/stage/pod/chaos/pod-init-container-running-failed.yaml
-  kubectl apply -f https://github.com/${KWOK_REPO}/raw/${KWOK_LATEST_RELEASE}/kustomize/stage/pod/chaos/pod-container-running-failed.yaml
+  kubectl apply -f https://github.com/${KWOK_REPO}/releases/download/${KWOK_RELEASE}/stage-fast.yaml
+  kubectl apply -f https://github.com/${KWOK_REPO}/raw/${KWOK_RELEASE}/kustomize/stage/pod/chaos/pod-init-container-running-failed.yaml
+  kubectl apply -f https://github.com/${KWOK_REPO}/raw/${KWOK_RELEASE}/kustomize/stage/pod/chaos/pod-container-running-failed.yaml
   
   # kind's DaemonSets tolerate every taint. On virtual nodes, the pod-complete stage would finish
   # their pods and the DaemonSet controller would recreate them for the whole run.
@@ -100,11 +99,7 @@ function deploy_kwok() {
 }
 
 function remove_kwok() {
-  KWOK_REPO=kubernetes-sigs/kwok
-  # Get latest
-  KWOK_LATEST_RELEASE=$(curl -s "https://api.github.com/repos/${KWOK_REPO}/releases/latest" | jq -r '.tag_name')
-
-  printGreen Removing KWOK $KWOK_LATEST_RELEASE
+  printGreen Removing KWOK $KWOK_RELEASE
 
   # Delete the virtual nodes first, so the controllers are free while they go away
   kubectl delete node -l type=kwok --ignore-not-found
@@ -112,12 +107,12 @@ function remove_kwok() {
   # Remove the stages. These must go before the controller: deleting kwok.yaml also removes
   # the stage CRDs, after which the stage objects can no longer be addressed. The CRD
   # deletion picks up any stage a run script swapped in, like the pod-complete override.
-  kubectl delete -f https://github.com/${KWOK_REPO}/releases/download/${KWOK_LATEST_RELEASE}/stage-fast.yaml --ignore-not-found
-  kubectl delete -f https://github.com/${KWOK_REPO}/raw/${KWOK_LATEST_RELEASE}/kustomize/stage/pod/chaos/pod-init-container-running-failed.yaml --ignore-not-found
-  kubectl delete -f https://github.com/${KWOK_REPO}/raw/${KWOK_LATEST_RELEASE}/kustomize/stage/pod/chaos/pod-container-running-failed.yaml --ignore-not-found
+  kubectl delete -f https://github.com/${KWOK_REPO}/releases/download/${KWOK_RELEASE}/stage-fast.yaml --ignore-not-found
+  kubectl delete -f https://github.com/${KWOK_REPO}/raw/${KWOK_RELEASE}/kustomize/stage/pod/chaos/pod-init-container-running-failed.yaml --ignore-not-found
+  kubectl delete -f https://github.com/${KWOK_REPO}/raw/${KWOK_RELEASE}/kustomize/stage/pod/chaos/pod-container-running-failed.yaml --ignore-not-found
 
   # Remove KWOK controller
-  kubectl delete -f https://github.com/${KWOK_REPO}/releases/download/${KWOK_LATEST_RELEASE}/kwok.yaml --ignore-not-found
+  kubectl delete -f https://github.com/${KWOK_REPO}/releases/download/${KWOK_RELEASE}/kwok.yaml --ignore-not-found
 
   # Undo the node affinity that deploy_kwok added to kind's DaemonSets
   for ds in kindnet kube-proxy; do
