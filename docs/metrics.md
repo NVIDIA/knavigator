@@ -8,7 +8,7 @@ The `-results <dir>` flag records every pod that requests `nvidia.com/gpu`, or G
 
 - `timeline.csv`: one row per pod with its job, node, GPUs, phase, and created, scheduled and finished times.
 - `results.json`: failed pods, makespan, GPU-hours, GPU utilization against allocatable GPUs, pods never scheduled, jobs started, and mean, p95 and max wait for pods and jobs.
-- `events.csv`: warning events and every eviction or preemption event (`Preempted`, `Preempting`, `Evict`, `Evicted`) since the run started, up to 10000. It shows why a scheduler left work waiting or removed pods.
+- `events.csv`: warning events and every eviction or preemption event (`Preempted`, `Preempting`, `Evict`, `Evicted`) since the run started, up to 10000. `Preempted` and `Evict` events, which `preemption_events` counts, are kept past that. It shows why a scheduler left work waiting or removed pods.
 - `events.jsonl`: each change of a labeled Pod or Job during the run, one JSON object per line, in the event log format of the Scheduling Capabilities Suite. Knavigator writes it during the run, through a buffer, so a process that is killed can lose the last lines. See [Event Log](#event-log).
 - `probes.json`: each capability probe that a workflow ended with `EndProbe`, with its parameters and the end of its evidence window. See [Probes](#probes).
 - `manifest.json`: what ran and where, so that you can keep runs that differ out of one pool. See [Run Manifest](#run-manifest).

@@ -336,7 +336,8 @@ func (r *Recorder) observeEvent(obj interface{}) {
 		return
 	}
 	ev.Count -= r.eventsBefore[e.UID]
-	if _, seen := r.events[e.UID]; !seen && len(r.events) >= maxEvents {
+	// The cap stops warning floods; preemptions are at most one per pod and feed preemption_events.
+	if _, seen := r.events[e.UID]; !seen && len(r.events) >= maxEvents && !isPreemption(ev.Reason) {
 		return
 	}
 	r.events[e.UID] = &ev
