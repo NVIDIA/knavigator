@@ -17,5 +17,7 @@
 set -e
 
 REPO_HOME=$(readlink -f $(dirname $(readlink -f "$0"))/../../../)
+# The workflows name their templates relative to the repository root.
+cd "$REPO_HOME"
 
 $REPO_HOME/bin/knavigator -workflow "$REPO_HOME/resources/benchmarks/gang-scheduling/workflows/{config-nodes.yaml,config-kai.yaml,run-test-lw.yaml}"
