@@ -16,7 +16,10 @@
 
 set -e
 
-REPO_HOME=$(readlink -f $(dirname $(readlink -f "$0"))/../../../)
+# shellcheck source=../common.sh
+source "$(dirname "$(readlink -f "$0")")/../common.sh"
+parse_args "$@"
+set -- "${KNAV_ARGS[@]}"
 
 # The day-long traces replay 60 times faster by default. mix-probes runs in real seconds, since the
 # probes' grace periods are real seconds. A -speedup flag overrides either.

@@ -16,19 +16,15 @@
 
 set -e
 
-REPO_HOME=$(readlink -f $(dirname $(readlink -f "$0"))/../../../)
+# shellcheck source=../common.sh
+source "$(dirname "$(readlink -f "$0")")/../common.sh"
+parse_args "$@"
+set -- "${KNAV_ARGS[@]}"
 
-# KUBECTL targets the cluster that -kubeconfig and -kubectx name, as knavigator does.
-KUBECTL=(kubectl)
-args=("$@")
-for ((i = 0; i < ${#args[@]}; i++)); do
-  case ${args[i]} in
-    -kubeconfig | --kubeconfig) KUBECTL+=(--kubeconfig "${args[i + 1]-}") ;;
-    -kubeconfig=* | --kubeconfig=*) KUBECTL+=(--kubeconfig "${args[i]#*=}") ;;
-    -kubectx | --kubectx) KUBECTL+=(--context "${args[i + 1]-}") ;;
-    -kubectx=* | --kubectx=*) KUBECTL+=(--context "${args[i]#*=}") ;;
-    nodes=* | -var=nodes=* | --var=nodes=*) nodes=${args[i]##*nodes=} ;;
-    gpuQuota=* | -var=gpuQuota=* | --var=gpuQuota=*) quota=${args[i]##*gpuQuota=} ;;
+for arg in "$@"; do
+  case $arg in
+    nodes=* | -var=nodes=* | --var=nodes=*) nodes=${arg##*nodes=} ;;
+    gpuQuota=* | -var=gpuQuota=* | --var=gpuQuota=*) quota=${arg##*gpuQuota=} ;;
   esac
 done
 # The probes need Kueue's quota to match the fleet. With the default of 512 GPUs on the 16-node

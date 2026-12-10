@@ -18,40 +18,14 @@
 # loads resources/benchmarks/scale-trace/presets/$PRESET.env; environment variables and -var flags
 # win over it.
 
-REPO_HOME=$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")
+# shellcheck source=../common.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../common.sh"
 SUITE=$REPO_HOME/resources/benchmarks/scale-trace
-CALLER_DIR=$PWD
-# Workflows name their templates relative to the repository.
-cd "$REPO_HOME" || exit
 if [[ -n ${PRESET:-} ]]; then
   while IFS='=' read -r name value; do
     if [[ $name =~ ^[A-Z_]+$ && -z ${!name+x} ]]; then export "$name=$value"; fi
   done <"$SUITE/presets/$PRESET.env"
 fi
-
-# KNAV_ARGS gets the knavigator flags with a relative -results made absolute, since the script
-# runs from the repository. KUBECTL targets the cluster that -kubeconfig and -kubectx name.
-parse_args() {
-  KNAV_ARGS=() KUBECTL=(kubectl)
-  while (($#)); do
-    local flag=$1 value=
-    shift
-    case $flag in
-      -results=* | --results=* | -kubeconfig=* | --kubeconfig=* | -kubectx=* | --kubectx=*)
-        value=${flag#*=} flag=${flag%%=*} ;;
-      -results | --results | -kubeconfig | --kubeconfig | -kubectx | --kubectx)
-        value=${1-} && shift ;;
-      *)
-        KNAV_ARGS+=("$flag") && continue ;;
-    esac
-    case $flag in
-      *results) [[ $value == /* ]] || value=$CALLER_DIR/$value ;;
-      *kubeconfig) [[ $value == /* ]] || value=$CALLER_DIR/$value && KUBECTL+=(--kubeconfig "$value") ;;
-      *kubectx) KUBECTL+=(--context "$value") ;;
-    esac
-    KNAV_ARGS+=("$flag" "$value")
-  done
-}
 
 run_trace() {
   local scheduler=$1 name stock
