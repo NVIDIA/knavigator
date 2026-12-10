@@ -16,7 +16,10 @@
 
 set -e
 
-REPO_HOME=$(readlink -f $(dirname $(readlink -f "$0"))/../../../)
+# shellcheck source=../common.sh
+source "$(dirname "$(readlink -f "$0")")/../common.sh"
+parse_args "$@"
+set -- "${KNAV_ARGS[@]}"
 
 # KUBECTL targets the cluster that -kubeconfig and -kubectx name, as knavigator does.
 KUBECTL=(kubectl)
