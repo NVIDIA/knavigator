@@ -386,6 +386,9 @@ func (eng *Eng) DeleteAllObjects(ctx context.Context) {
 		ns := objInfo.Namespace
 		for _, name := range objInfo.Names {
 			for i := range objInfo.GVR {
+				if slices.Contains(objInfo.Existing[objInfo.GVR[i]], name) {
+					continue
+				}
 				err := eng.dynamicClient.Resource(objInfo.GVR[i]).Namespace(ns).Delete(ctx, name, deletions)
 				if err != nil {
 					log.Infof("Warning: cannot delete object %s: %v", name, err)

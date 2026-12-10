@@ -25,8 +25,11 @@ import (
 
 	"github.com/maja42/goval"
 	"go.yaml.in/yaml/v3"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/dynamic"
 	log "k8s.io/klog/v2"
 
@@ -157,7 +160,14 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Without nameFormat the template names the object.
+	for n := range names {
+		if len(names[n]) == 0 {
+			names[n] = objs[n][0].Metadata.Name
+		}
+	}
 
+	existing := map[schema.GroupVersionResource][]string{}
 	submitted := time.Now()
 	for n, arr := range objs {
 		for i, obj := range arr {
@@ -173,20 +183,26 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 			}
 
 			if task.CanExist {
-				_, err := task.client.Resource(regObjParams.gvr[i]).Namespace(obj.Metadata.Namespace).Get(ctx, obj.Metadata.Name, metav1.GetOptions{})
-				if err == nil {
+				if task.exists(ctx, regObjParams.gvr[i], &obj.Metadata) {
 					log.V(4).Infof("Object %s/%s already exist", obj.Kind, obj.Metadata.Name)
+					existing[regObjParams.gvr[i]] = append(existing[regObjParams.gvr[i]], names[n])
 					continue
 				}
 			}
 
 			if _, err := task.client.Resource(regObjParams.gvr[i]).Namespace(obj.Metadata.Namespace).Create(ctx, crd, metav1.CreateOptions{}); err != nil {
+				// A name that the template sets may be taken by an object of another owner. One from
+				// nameFormat is taken by an earlier run, and cleanup deletes that leftover.
+				if len(regObjParams.NameFormat) == 0 && errors.IsAlreadyExists(err) {
+					existing[regObjParams.gvr[i]] = append(existing[regObjParams.gvr[i]], names[n])
+				}
 				// The objects created so far, and this one, which may have created some of its
 				// documents, still belong to the run, so cleanup has to know them.
 				if len(podRegexp) > 0 {
 					podRegexp = podRegexp[:n+1]
 				}
 				partial := NewObjInfo(names[:n+1], objs[0][0].Metadata.Namespace, regObjParams.gvr, podCount, podRegexp...)
+				partial.Existing = existing
 				if setErr := task.accessor.SetObjInfo(task.taskID, partial); setErr != nil {
 					log.Warningf("%s: cannot track the objects created before the failure: %v", task.ID(), setErr)
 				}
@@ -197,6 +213,7 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 	}
 
 	info := NewObjInfo(names, objs[0][0].Metadata.Namespace, regObjParams.gvr, podCount, podRegexp...)
+	info.Existing = existing
 	info.Submitted = submitted
 	info.Class, _ = task.Params["class"].(string)
 	info.Trace, _ = task.Params["traceDigest"].(string)
@@ -206,6 +223,19 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 	}
 	info.FairShareWeight, _ = fairShareWeight(task.Params)
 	return task.accessor.SetObjInfo(task.taskID, info)
+}
+
+// exists reports whether the object is in the cluster. One that is being deleted, such as a queue
+// that the cleanup of the last run deleted, is about to go, so exists waits for that. When the wait
+// is too long, Create reports the object that is still there.
+func (task *SubmitObjTask) exists(ctx context.Context, gvr schema.GroupVersionResource, meta *objectMeta) bool {
+	var found bool
+	_ = wait.PollUntilContextTimeout(ctx, 200*time.Millisecond, time.Minute, true, func(ctx context.Context) (bool, error) {
+		obj, err := task.client.Resource(gvr).Namespace(meta.Namespace).Get(ctx, meta.Name, metav1.GetOptions{})
+		found = err == nil && obj.GetDeletionTimestamp() == nil
+		return found || err != nil, nil
+	})
+	return found
 }
 
 func (task *SubmitObjTask) getGenericObjects(regObjParams *RegisterObjParams) ([][]*GenericObject, []string, int, []string, error) {
