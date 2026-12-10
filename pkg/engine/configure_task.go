@@ -28,6 +28,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -574,6 +575,10 @@ func runCommand(ctx context.Context, exe string, args []string) error {
 	// #nosec G204 G702 -- both callers pass the literal "helm". The workflow sets only the
 	// --set-json value and the chart comes from the environment; argv, no shell.
 	command := exec.CommandContext(ctx, exe, args...)
+	// On SIGTERM helm marks an interrupted release failed, and the next upgrade replaces it. A killed
+	// helm leaves the release pending, and every later upgrade fails.
+	command.Cancel = func() error { return command.Process.Signal(syscall.SIGTERM) }
+	command.WaitDelay = 10 * time.Second
 
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout

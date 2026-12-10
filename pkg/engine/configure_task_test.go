@@ -475,6 +475,32 @@ func TestUpdateVirtualNodesInSteps(t *testing.T) {
 	}
 }
 
+func TestUpdateVirtualNodesStopsHelm(t *testing.T) {
+	// A fake helm runs until SIGTERM and records that it got one.
+	dir := t.TempDir()
+	started := filepath.Join(dir, "started")
+	stopped := filepath.Join(dir, "stopped")
+	script := "#!/bin/sh\nif [ \"$1\" = get ]; then exit 1; fi\n" +
+		"trap 'touch " + stopped + "; exit 1' TERM\ntouch " + started + "\nwhile :; do sleep 0.1; done\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "helm"), []byte(script), 0o755)) // #nosec G306 -- the fake helm on PATH must be executable
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("KNAVIGATOR_VIRTUAL_NODES_CHART", "chart")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	task := &ConfigureTask{configureTaskParams: configureTaskParams{Nodes: []virtualNode{{Type: "a", Count: 1}}}}
+	errs := make(chan error, 1)
+	go func() { errs <- task.updateVirtualNodes(ctx) }()
+
+	require.Eventually(t, func() bool {
+		_, err := os.Stat(started)
+		return err == nil
+	}, 10*time.Second, 10*time.Millisecond)
+	cancel()
+	require.Error(t, <-errs)
+	require.FileExists(t, stopped)
+}
+
 func TestParseGPUsDRA(t *testing.T) {
 	var nodes []virtualNode
 	require.NoError(t, yaml.Unmarshal([]byte("- {type: h100, count: 2, gpus: {count: 8, dra: false}}\n- {type: a100, count: 1, gpus: {count: 8}}\n"), &nodes))
