@@ -92,7 +92,8 @@ coverage: test
 	go tool cover -func=coverage.out
 
 .PHONY: image-build
-image-build: build
+image-build:
+	GOOS=linux $(MAKE) build
 	$(DOCKER_BIN) build -t $(IMAGE_REPO):$(IMAGE_TAG) -f ./Dockerfile .
 
 .PHONY: image-push
