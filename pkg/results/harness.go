@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -133,11 +132,7 @@ func (h *harnessStart) skew() time.Duration {
 	if c == nil || (c.lo < clockSkewTolerance && c.hi > -clockSkewTolerance) {
 		return 0
 	}
-	side := "ahead of"
-	if c.offset < 0 {
-		side = "behind"
-	}
-	log.Warningf("Results: the API server clock is %.1fs %s the host; reading run times on its clock", math.Abs(c.offset), side)
+	log.InfoS("Results: the API server clock is off from the host's; reading run times on its clock", "offsetSec", c.offset)
 	return time.Duration(c.mid() * float64(time.Second))
 }
 
@@ -210,7 +205,8 @@ func checkLeftovers(ctx context.Context, client kubernetes.Interface, allow bool
 	if !allow {
 		return 0, nil, errors.New(msg)
 	}
-	log.Warningf("Results: %s; counting the %g GPUs of those bound to a node as busy for the whole run", msg, gpus)
+	log.InfoS("Results: GPU pods from before the run are still active; counting the GPUs of those bound to a node as busy for the whole run",
+		"pods", len(active), "names", active, "gpus", gpus)
 	return gpus, byNode, nil
 }
 
@@ -281,14 +277,14 @@ func readClock(ctx context.Context, client kubernetes.Interface) *clockReading {
 	cm, err := cms.Create(ctx, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{GenerateName: "knavigator-clock-"}}, metav1.CreateOptions{})
 	after := hostNow()
 	if err != nil {
-		log.Warningf("Results: cannot measure the API server clock: %v", err)
+		log.ErrorS(err, "Results: cannot measure the API server clock")
 		return nil
 	}
 	if err := cms.Delete(ctx, cm.Name, metav1.DeleteOptions{}); err != nil {
-		log.Warningf("Results: cannot delete ConfigMap %s/%s: %v", cm.Namespace, cm.Name, err)
+		log.ErrorS(err, "Results: cannot delete ConfigMap", "namespace", cm.Namespace, "name", cm.Name)
 	}
 	if cm.CreationTimestamp.IsZero() {
-		log.Warningf("Results: cannot measure the API server clock: ConfigMap %s has no creation timestamp", cm.Name)
+		log.ErrorS(nil, "Results: cannot measure the API server clock: the ConfigMap has no creation timestamp", "name", cm.Name)
 		return nil
 	}
 	at := cm.CreationTimestamp.Time

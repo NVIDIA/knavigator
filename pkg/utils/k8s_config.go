@@ -37,12 +37,12 @@ func GetK8sConfig(cfg *cfg.KubeConfig) (*rest.Config, error) {
 	if err == nil {
 		restConfig.Burst = cfg.Burst
 		restConfig.QPS = float32(cfg.QPS)
-		log.Infof("Using in-cluster kubeconfig")
+		log.InfoS("Using in-cluster kubeconfig")
 		return restConfig, err
 	}
 
 	// checking external kubeconfig
-	log.Infof("Using external kubeconfig")
+	log.InfoS("Using external kubeconfig")
 	configAccess := clientcmd.NewDefaultPathOptions()
 	if len(cfg.KubeConfigPath) != 0 {
 		// An explicit path wins over KUBECONFIG; GlobalFile would only be a fallback to it.
@@ -63,7 +63,7 @@ func GetK8sConfig(cfg *cfg.KubeConfig) (*rest.Config, error) {
 	}
 
 	if len(cfg.KubeCtx) != 0 {
-		log.Infof("Setting kubecontext %s", cfg.KubeCtx)
+		log.InfoS("Setting kubecontext", "context", cfg.KubeCtx)
 
 		err = validateKubeContext(config, cfg.KubeCtx)
 		if err != nil {

@@ -23,6 +23,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,6 +35,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
+	log "k8s.io/klog/v2"
 )
 
 func gpuPod(name string) *corev1.Pod {
@@ -59,17 +61,43 @@ func TestFinishStopsWhenStalled(t *testing.T) {
 	jobs := []Job{{Name: "default/g", Namespace: "default", Submitted: time.Now(), Pods: 1, PodRegexp: "g-[0-9]+"}}
 
 	dir := t.TempDir()
+	logs := captureLog(t)
 	start := time.Now()
 	err = rec.Finish(context.Background(), dir, time.Minute, jobs, 1, 300*time.Millisecond, DefaultBSLDFloor)
 
 	require.EqualError(t, err, "run stalled: 0/1 jobs started")
 	require.Less(t, time.Since(start), 10*time.Second)
+	// A stall is an outcome of the run, not a failed operation: it logs at info.
+	log.Flush()
+	require.Regexp(t, `(?m)^I.*"Results: no pod was placed or finished for too long; stopping the run and recording pods as they are" stall="300ms"$`, logs.String())
 	data, err := os.ReadFile(filepath.Join(dir, "results.json")) // #nosec G304 -- results.json the recorder wrote under t.TempDir()
 	require.NoError(t, err)
 	var s Summary
 	require.NoError(t, json.Unmarshal(data, &s))
 	require.True(t, s.Stalled)
 	require.Equal(t, 1, s.PodsUnscheduled)
+}
+
+// A run that does not drain in time is an outcome of the run, not a failed operation: it logs at info.
+func TestFinishLogsDrainTimeout(t *testing.T) {
+	old := pollInterval
+	pollInterval = 20 * time.Millisecond
+	defer func() { pollInterval = old }()
+
+	client := fake.NewSimpleClientset()
+	rec, err := Start(context.Background(), client, HarnessOptions{})
+	require.NoError(t, err)
+	// A gang pod that no scheduler ever places.
+	_, err = client.CoreV1().Pods("default").Create(context.Background(), gpuPod("g-0"), metav1.CreateOptions{})
+	require.NoError(t, err)
+	jobs := []Job{{Name: "default/g", Namespace: "default", Submitted: time.Now(), Pods: 1, PodRegexp: "g-[0-9]+"}}
+
+	logs := captureLog(t)
+	err = rec.Finish(context.Background(), t.TempDir(), 200*time.Millisecond, jobs, 1, 0, DefaultBSLDFloor)
+
+	require.EqualError(t, err, "run did not drain: 0/1 jobs started")
+	log.Flush()
+	require.Regexp(t, `(?m)^I.*"Results: run did not drain in time; recording pods as they are" timeout="200ms"$`, logs.String())
 }
 
 func TestFinishReportsFragmentation(t *testing.T) {
@@ -157,7 +185,7 @@ func TestFinishWarnsWhenNoNodeHasTheRackLabel(t *testing.T) {
 			rec.SetRackLabel(tc.label)
 			require.NoError(t, rec.Finish(context.Background(), t.TempDir(), time.Minute, nil, 1, 0, DefaultBSLDFloor))
 			if tc.warns {
-				require.Contains(t, logs.String(), `Results: no GPU node has the label "example.com/rack"`)
+				require.Contains(t, logs.String(), `"Results: no GPU node has the label" label="example.com/rack"`)
 			} else {
 				require.NotContains(t, logs.String(), "no GPU node has the label")
 			}
@@ -261,6 +289,24 @@ func TestReportEveryWritesPartialFiles(t *testing.T) {
 		_, err := os.Stat(filepath.Join(dir, "partial-002.json"))
 		return err == nil
 	}, 5*time.Second, 20*time.Millisecond)
+}
+
+// A partial report that cannot be written is logged as an error, with the report number.
+func TestReportEveryLogsAFailedReportAsAnError(t *testing.T) {
+	logs := captureLog(t)
+	rec, err := Start(context.Background(), fake.NewSimpleClientset(), HarnessOptions{})
+	require.NoError(t, err)
+	defer rec.halt()
+
+	// A regular file where the directory should be makes every write fail.
+	blocker := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(blocker, nil, 0o600))
+	rec.ReportEvery(context.Background(), filepath.Join(blocker, "partial"), 50*time.Millisecond, func() []Job { return nil }, 1)
+
+	require.Eventually(t, func() bool {
+		return strings.Contains(logs.String(), "partial report")
+	}, 5*time.Second, 20*time.Millisecond)
+	require.Regexp(t, `(?m)^E.*"Results: partial report failed" err=".*not a directory" report=1$`, logs.String())
 }
 
 func TestAbortStopsPartialReports(t *testing.T) {
