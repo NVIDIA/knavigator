@@ -531,7 +531,7 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 	// Two idle polls in a row give controllers time to create the next pods.
 	for idleCount := 0; idleCount < 2; {
 		if time.Now().After(deadline) {
-			log.ErrorS(nil, "Results: run did not drain in time; recording pods as they are", "timeout", timeout)
+			log.InfoS("Results: run did not drain in time; recording pods as they are", "timeout", timeout)
 			drained = false
 			break
 		}
@@ -544,7 +544,7 @@ func (r *Recorder) Finish(ctx context.Context, dir string, timeout time.Duration
 		if n := progress(pods); n != lastCount {
 			lastCount, lastProgress = n, time.Now()
 		} else if stall > 0 && idleCount == 0 && time.Since(lastProgress) > stall {
-			log.ErrorS(nil, "Results: no pod was placed or finished for too long; stopping the run and recording pods as they are", "stall", stall)
+			log.InfoS("Results: no pod was placed or finished for too long; stopping the run and recording pods as they are", "stall", stall)
 			drained, stalled = false, true
 			break
 		}
