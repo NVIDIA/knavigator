@@ -291,8 +291,8 @@ func TestMixProbesJobNames(t *testing.T) {
 	}
 }
 
-// Workflows without params.probes render as before: no probe labels, and Kueue keeps its queue
-// label.
+// Workflows without params.probes get no probe labels, and on Kueue each job names its account's
+// LocalQueue, or team-queue without one.
 func TestMixedTracesWithoutProbes(t *testing.T) {
 	for _, workflow := range []string{"run-mixed.yaml", "run-burst.yaml"} {
 		task := mixedTrace(t, workflow, varsOf(workflow))
@@ -304,7 +304,11 @@ func TestMixedTracesWithoutProbes(t *testing.T) {
 				require.NotContains(t, obj, eventlog.ProbeLabel, "%s %s", workflow, scheduler)
 				require.NotContains(t, pod, eventlog.JobLabel, "%s %s", workflow, scheduler)
 				if scheduler == "kueue" {
-					require.Equal(t, map[string]string{"kueue.x-k8s.io/queue-name": "team-queue"}, obj)
+					queue := "team-queue"
+					if j.Account != "" {
+						queue = j.Account
+					}
+					require.Equal(t, map[string]string{"kueue.x-k8s.io/queue-name": queue}, obj)
 				}
 			}
 		}
