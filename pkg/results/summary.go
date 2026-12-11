@@ -152,8 +152,7 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	s := Summary{Pods: len(pods), Jobs: len(jobs), GPUCapacity: gpuCapacity}
 	var first, last time.Time
 	var podWaits []float64
-	// Earliest placement per pod name, so a replacement attempt cannot fill another worker's slot.
-	scheduled := map[string]map[string]time.Time{}
+	placed := map[string][]Pod{}
 	evicted := map[string]bool{}
 	evictedPods := map[string]int{}
 	byPriority := map[int]*PriorityEvictions{}
@@ -190,12 +189,7 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 			priorityJobs[p.Priority][p.Job] = true
 		}
 		podWaits = append(podWaits, p.Scheduled.Sub(p.Created).Seconds())
-		if scheduled[p.Job] == nil {
-			scheduled[p.Job] = map[string]time.Time{}
-		}
-		if t, ok := scheduled[p.Job][p.Name]; !ok || p.Scheduled.Before(t) {
-			scheduled[p.Job][p.Name] = p.Scheduled
-		}
+		placed[p.Job] = append(placed[p.Job], p)
 	}
 
 	delete(evicted, "") // pods that belong to no submitted job
@@ -210,23 +204,19 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	sort.Slice(s.EvictionsByPriority, func(a, b int) bool { return s.EvictionsByPriority[a].Priority < s.EvictionsByPriority[b].Priority })
 	var jobWaits []float64
 	waitOf := map[string]float64{}
+	started := map[string]time.Time{}
 	for _, j := range jobs {
 		first = earliest(first, j.Submitted)
 		if j.Pods == 0 {
 			continue
 		}
-		if len(scheduled[j.Name]) < j.Pods {
+		start, ok := startedAt(placed[j.Name], j.Pods)
+		if !ok {
 			continue
 		}
-		ts := make([]time.Time, 0, len(scheduled[j.Name]))
-		for _, t := range scheduled[j.Name] {
-			ts = append(ts, t)
-		}
-		// A job starts when its last required pod is placed, so a gang waits for its slowest member.
-		sort.Slice(ts, func(a, b int) bool { return ts[a].Before(ts[b]) })
+		started[j.Name] = start
 		s.JobsStarted++
-		// Pod timestamps have one second resolution, so a fast placement can read as before submission.
-		waitOf[j.Name] = math.Max(0, ts[j.Pods-1].Sub(j.Submitted).Seconds())
+		waitOf[j.Name] = startWait(start, j)
 		jobWaits = append(jobWaits, waitOf[j.Name])
 	}
 
@@ -256,12 +246,12 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	s.JobWaitSec = stats(jobWaits)
 	s.GangAssemblySec = stats(gangAssemblySec(pods, jobs))
 	s.SchedulingThroughput = schedulingThroughput(pods)
-	s.JobsByGangSize = byGangSize(pods, jobs, scheduled, end)
+	s.JobsByGangSize = byGangSize(pods, jobs, started, end)
 	s.WaitByClass = byClass(jobs, waitOf, opt.Speedup)
 	s.ShareByAccount = byAccount(pods, jobs, end)
 	s.ShareShortfallMax, s.ShareJain = accountFairness(s.ShareByAccount, pods, jobs, end)
 	s.TraceDigest = traceDigests(jobs)
-	s.Sizes = sizeMetrics(pods, jobs, scheduled, end, opt)
+	s.Sizes = sizeMetrics(pods, jobs, started, end, opt)
 	s.Overbooking = overbooking(pods, opt.NodeGPUs, end)
 	return s
 }
@@ -382,6 +372,39 @@ func stats(v []float64) Stats {
 	}
 	rank := int(math.Ceil(0.95*float64(len(v)))) - 1
 	return Stats{Count: len(v), Mean: sum / float64(len(v)), P95: v[rank], Max: v[len(v)-1]}
+}
+
+// startedAt is when the job first held want pods at once, so a gang waits for its slowest member. A
+// pod holds its place from its placement until it is evicted or fails, and keeps it once it succeeds,
+// so a replacement pod does not count as another member.
+func startedAt(pods []Pod, want int) (time.Time, bool) {
+	type change struct {
+		t time.Time
+		d int
+	}
+	var changes []change
+	for _, p := range pods {
+		if p.Scheduled.IsZero() {
+			continue
+		}
+		changes = append(changes, change{p.Scheduled, 1})
+		if !p.Finished.IsZero() && p.Phase != string(corev1.PodSucceeded) {
+			changes = append(changes, change{p.Finished, -1})
+		}
+	}
+	sort.Slice(changes, func(a, b int) bool {
+		if !changes[a].t.Equal(changes[b].t) {
+			return changes[a].t.Before(changes[b].t)
+		}
+		return changes[a].d < changes[b].d // a loss at the same instant comes first
+	})
+	held := 0
+	for _, c := range changes {
+		if held += c.d; held >= want {
+			return c.t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 func earliest(a, b time.Time) time.Time {
