@@ -78,8 +78,8 @@ type Sizes struct {
 	UnfinishedGPUHours float64 `json:"unfinished_gpu_hours"`
 }
 
-// sizeMetrics assumes Pod.Job is set. start maps job name to the earliest placement per pod name.
-func sizeMetrics(pods []Pod, jobs []Job, start map[string]map[string]time.Time, end time.Time, opt Options) Sizes {
+// sizeMetrics assumes Pod.Job is set. started maps each started job to when it first held all its pods.
+func sizeMetrics(pods []Pod, jobs []Job, started map[string]time.Time, end time.Time, opt Options) Sizes {
 	byJob := map[string][]Pod{}
 	for _, p := range pods {
 		byJob[p.Job] = append(byJob[p.Job], p)
@@ -97,25 +97,17 @@ func sizeMetrics(pods []Pod, jobs []Job, start map[string]map[string]time.Time, 
 			continue
 		}
 		jp := byJob[j.Name]
-		placed := start[j.Name]
-		footprint := jobGPUs(jp)
+		footprint := jobGPUs(jp, j.Pods)
 		bi := bucketOf(footprint)
 		if bi >= 0 {
 			counts[bi].Jobs++
 		}
-		if len(placed) < j.Pods {
+		assembled, ok := started[j.Name]
+		if !ok {
 			sz.JobsNeverAdmitted++
 			continue
 		}
-
-		ts := make([]time.Time, 0, len(placed))
-		for _, t := range placed {
-			ts = append(ts, t)
-		}
-		sort.Slice(ts, func(a, b int) bool { return ts[a].Before(ts[b]) })
-		assembled := ts[j.Pods-1]
-		// Pod timestamps have one second resolution, so a fast placement can read as before submission.
-		wait := math.Max(0, assembled.Sub(j.Submitted).Seconds())
+		wait := startWait(assembled, j)
 
 		if bi >= 0 {
 			counts[bi].Started++
@@ -164,17 +156,17 @@ func sizeMetrics(pods []Pod, jobs []Job, start map[string]map[string]time.Time, 
 	return sz
 }
 
-// jobGPUs sums GPUs over distinct pod names.
-func jobGPUs(pods []Pod) float64 {
-	gpus := map[string]float64{}
-	for _, p := range pods {
-		gpus[p.Name] = math.Max(gpus[p.Name], p.GPUs)
+// jobGPUs is the mean GPUs of the job's pods times the pods it should create, so replacement pods
+// do not add to it.
+func jobGPUs(pods []Pod, want int) float64 {
+	if len(pods) == 0 {
+		return 0
 	}
 	var n float64
-	for _, g := range gpus {
-		n += g
+	for _, p := range pods {
+		n += p.GPUs
 	}
-	return n
+	return n * float64(want) / float64(len(pods))
 }
 
 func bucketOf(gpus float64) int {
@@ -201,23 +193,21 @@ func heldGPUHours(pods []Pod, end time.Time) float64 {
 	return h
 }
 
-// finished reports when a job ended. Its final attempt of every pod name must have finished.
+// finished reports when a job ended: none of its pods is still open, and want of them ran to the
+// end. An evicted pod, or one that ended without being placed, is a lost attempt.
 func finished(pods []Pod, want int) (time.Time, bool) {
-	last := map[string]Pod{}
-	for _, p := range pods {
-		if q, ok := last[p.Name]; !ok || p.Created.After(q.Created) ||
-			(p.Created.Equal(q.Created) && p.Scheduled.After(q.Scheduled)) {
-			last[p.Name] = p
-		}
-	}
 	var fin time.Time
-	for _, p := range last {
-		if p.Scheduled.IsZero() || p.Finished.IsZero() {
+	var done int
+	for _, p := range pods {
+		if p.Finished.IsZero() {
 			return time.Time{}, false
 		}
-		fin = latest(fin, p.Finished)
+		if !p.Scheduled.IsZero() && p.Phase != phaseDeleted {
+			done++
+			fin = latest(fin, p.Finished)
+		}
 	}
-	return fin, len(last) >= want
+	return fin, done >= want
 }
 
 func mean(v []float64) float64 {

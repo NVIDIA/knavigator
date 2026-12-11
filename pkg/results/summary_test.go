@@ -501,6 +501,39 @@ func TestUnfinished(t *testing.T) {
 	require.InDelta(t, 4.0, s.UnfinishedGPUHours, 1e-9)
 }
 
+func TestSizesReplacedPods(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	at := func(sec int) time.Time { return t0.Add(time.Duration(sec) * time.Second) }
+	job := func(n string, pods int) Job {
+		return Job{Name: "default/" + n, Namespace: "default", Submitted: t0, Pods: pods, PodRegexp: n + "-[a-z]+"}
+	}
+	jobs := []Job{job("a", 1), job("b", 1), job("c", 1), job("g", 2)}
+	pods := []Pod{
+		// a is evicted after it was placed, and its replacement, named anew, finishes.
+		{Namespace: "default", Name: "a-x", GPUs: 4, Phase: phaseDeleted, Created: t0, Scheduled: at(0), Finished: at(10)},
+		{Namespace: "default", Name: "a-y", GPUs: 4, Phase: "Succeeded", Created: at(10), Scheduled: at(20), Finished: at(100)},
+		// b is deleted before it was placed, and its replacement finishes.
+		{Namespace: "default", Name: "b-x", GPUs: 4, Phase: phaseDeleted, Created: t0, Finished: at(5)},
+		{Namespace: "default", Name: "b-y", GPUs: 4, Phase: "Succeeded", Created: at(5), Scheduled: at(5), Finished: at(100)},
+		// c is evicted, and its replacement does not exist yet.
+		{Namespace: "default", Name: "c-x", GPUs: 4, Phase: phaseDeleted, Created: t0, Scheduled: at(0), Finished: at(50)},
+		// g loses a pod and gets it replaced, but its other pod is never placed.
+		{Namespace: "default", Name: "g-x", GPUs: 2, Phase: phaseDeleted, Created: t0, Scheduled: at(0), Finished: at(10)},
+		{Namespace: "default", Name: "g-y", GPUs: 2, Created: t0},
+		{Namespace: "default", Name: "g-z", GPUs: 2, Created: at(10), Scheduled: at(20)},
+	}
+
+	s := Summarize(pods, jobs, 16, at(200), Options{})
+
+	require.Equal(t, "3-4", s.WaitByFootprint[2].Bucket)
+	require.Equal(t, 4, s.WaitByFootprint[2].Jobs, "replacements do not add GPUs")
+	require.Equal(t, 3, s.JobsStarted)
+	require.Equal(t, 1, s.JobsNeverAdmitted, "g never held both pods")
+	require.Equal(t, 1, s.JobsByGangSize[1].Waiting)
+	require.Equal(t, 1, s.JobsUnfinished, "only c is unfinished")
+	require.InDelta(t, 4.0*50/3600, s.UnfinishedGPUHours, 1e-9)
+}
+
 func TestSpearmanTies(t *testing.T) {
 	require.Nil(t, spearman([]float64{1, 1, 1}, []float64{1, 2, 3}))
 	require.InDelta(t, -1.0, *spearman([]float64{1, 2, 3}, []float64{9, 5, 1}), 1e-9)
