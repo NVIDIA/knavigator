@@ -47,8 +47,9 @@ type Timeline struct {
 // pods and jobs. A job seen only through its pods (no Job events, as in
 // hand-built fixtures) gets a Job derived from them: created with its first
 // pod, its pods' GPUs, and ended with its last pod when all of them ended.
-// Build returns an error when one job name is recorded, by its Job or its
-// pods, in two namespaces or for two tenants.
+// A pod with no job label belongs to no job and derives none. Build returns
+// an error when one job name is recorded, by its Job or its pods, in two
+// namespaces or for two tenants.
 func Build(evs []eventlog.Event, probe string, until time.Time) (Timeline, error) {
 	if err := oneIdentity(evs, probe, until); err != nil {
 		return Timeline{}, err
@@ -73,7 +74,7 @@ func Build(evs []eventlog.Event, probe string, until time.Time) (Timeline, error
 	}
 	derived := map[string]*Job{}
 	for _, p := range t.Pods {
-		if _, recorded := t.Jobs[p.Job]; recorded {
+		if _, recorded := t.Jobs[p.Job]; recorded || p.Job == "" {
 			continue
 		}
 		j, ok := derived[p.Job]
