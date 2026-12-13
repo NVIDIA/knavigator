@@ -197,8 +197,8 @@ func (eng *Eng) GetTask(cfg *config.Task) (Runnable, error) {
 		if err != nil {
 			return nil, err
 		}
-		// Fail a second probe of a capability before it waits. AddProbe checks again, because
-		// requests to the server can end the same capability at the same time.
+		// Fail a second probe of a capability before it waits. AddProbe checks again only as a guard,
+		// since the server runs one request at a time.
 		if err := eng.checkProbeNew(task.Capability); err != nil {
 			return nil, fmt.Errorf("%s: %w", task.ID(), err)
 		}
