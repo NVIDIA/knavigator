@@ -31,7 +31,8 @@ parse_args() {
       -results=* | --results=* | -kubeconfig=* | --kubeconfig=* | -kubectx=* | --kubectx=*)
         value=${flag#*=} flag=${flag%%=*} ;;
       -results | --results | -kubeconfig | --kubeconfig | -kubectx | --kubectx)
-        value=${1-} && shift ;;
+        (($#)) || { echo "$flag needs a value" >&2 && exit 1; }
+        value=$1 && shift ;;
       *)
         KNAV_ARGS+=("$flag") && continue ;;
     esac
