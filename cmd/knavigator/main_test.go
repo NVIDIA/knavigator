@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"math"
 	"os"
 	"path/filepath"
@@ -87,6 +88,18 @@ func TestWriteResultsAfterFailedTask(t *testing.T) {
 	require.JSONEq(t, `{"size":2}`, string(probes[0].Params))
 	require.True(t, end.Equal(probes[0].WindowEnd))
 	require.NoFileExists(t, filepath.Join(dir, "manifest.json"))
+}
+
+// An unquoted list such as {a,b}.yaml reaches knavigator as two arguments, and parsing stops at the
+// second, so the flags after it would go unread.
+func TestMainInternalRejectsExtraArguments(t *testing.T) {
+	oldArgs, oldFlags := os.Args, flag.CommandLine
+	t.Cleanup(func() { os.Args, flag.CommandLine = oldArgs, oldFlags })
+	os.Args = []string{"knavigator", "-kubeconfig", filepath.Join(t.TempDir(), "none"),
+		"-workflow", "a.yaml", "b.yaml", "-results", t.TempDir()}
+	flag.CommandLine = flag.NewFlagSet("knavigator", flag.ContinueOnError)
+
+	require.ErrorContains(t, mainInternal(), `unexpected argument "b.yaml"`)
 }
 
 func TestSpeedUp(t *testing.T) {
