@@ -75,7 +75,8 @@ func execWorkflow(urlPath string, workflow *config.Workflow) error {
 		return fmt.Errorf("failed to marshal to YAML: %w", err)
 	}
 
-	resp, err := http.Post(urlPath, "application/x-yaml", bytes.NewBuffer(data)) // #nosec G107 // Potential HTTP request made with variable url
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Post(urlPath, "application/x-yaml", bytes.NewBuffer(data)) // #nosec G107 // Potential HTTP request made with variable url
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
