@@ -76,7 +76,9 @@ func IsSubset(obj, subset map[string]interface{}) bool {
 }
 
 // convert turns the keys of a YAML map into strings. YAML reads an unquoted key such as 1 or true
-// as a number or a bool, while the keys of a Kubernetes object are always strings.
+// as a number or a bool, while the keys of a Kubernetes object are always strings. A key that YAML
+// reads as a value written another way, such as 010, 0x1F or 2024-01-01, becomes "8", "31" or a
+// full time and matches nothing, so such keys need quotes.
 func convert(in map[interface{}]interface{}) map[string]interface{} {
 	out := make(map[string]interface{})
 	for k, v := range in {

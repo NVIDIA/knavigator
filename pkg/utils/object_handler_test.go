@@ -170,6 +170,8 @@ func TestIsSubsetNonStringKeys(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal([]byte("data:\n  1: one\n  true: yes\n"), &subset))
 	obj := map[string]interface{}{"data": map[string]interface{}{"1": "one", "true": "yes"}}
 	require.True(t, IsSubset(obj, subset))
+	obj = map[string]interface{}{"data": map[string]interface{}{"1": "two", "true": "yes"}}
+	require.False(t, IsSubset(obj, subset), "the converted keys are compared")
 }
 
 func TestToInt64(t *testing.T) {
