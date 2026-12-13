@@ -156,17 +156,25 @@ func sizeMetrics(pods []Pod, jobs []Job, started map[string]time.Time, end time.
 	return sz
 }
 
-// jobGPUs is the mean GPUs of the job's pods times the pods it should create, so replacement pods
-// do not add to it.
+// jobGPUs sums the GPUs of the job's pods that are not lost attempts, so a replacement does not add
+// to it. A lost pod still counts, at the mean of the lost pods, while its job has fewer than want other
+// pods. want can include pods without GPUs, which the recorder skips, so it only bounds that count.
 func jobGPUs(pods []Pod, want int) float64 {
-	if len(pods) == 0 {
-		return 0
-	}
-	var n float64
+	var gpus, lost float64
+	var kept, lostPods int
 	for _, p := range pods {
-		n += p.GPUs
+		if lostAttempt(p) {
+			lost += p.GPUs
+			lostPods++
+		} else {
+			gpus += p.GPUs
+			kept++
+		}
 	}
-	return n * float64(want) / float64(len(pods))
+	if missing := min(lostPods, want-kept); missing > 0 {
+		gpus += lost * float64(missing) / float64(lostPods)
+	}
+	return gpus
 }
 
 func bucketOf(gpus float64) int {

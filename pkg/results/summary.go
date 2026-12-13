@@ -33,6 +33,11 @@ import (
 // phaseDeleted marks a pod that was deleted, preempted or evicted before it finished.
 const phaseDeleted = "Deleted"
 
+// lostAttempt reports whether the pod was evicted or failed, so its job runs a replacement for it.
+func lostAttempt(p Pod) bool {
+	return p.Phase == phaseDeleted || p.Phase == string(corev1.PodFailed)
+}
+
 // Pod is the lifecycle of one pod. Zero times mean the event never happened.
 type Pod struct {
 	Namespace string
@@ -210,13 +215,15 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 		if j.Pods == 0 {
 			continue
 		}
-		start, ok := startedAt(placed[j.Name], j.Pods)
-		if !ok {
+		// A job starts when it first holds all its pods at once, so a gang waits for its slowest member
+		// and a replacement pod does not count as another one.
+		short := shortSpans(placed[j.Name], j.Pods)
+		if len(short) == 0 || short[0].to.IsZero() {
 			continue
 		}
-		started[j.Name] = start
+		started[j.Name] = short[0].to
 		s.JobsStarted++
-		waitOf[j.Name] = startWait(start, j)
+		waitOf[j.Name] = startWait(short[0].to, j)
 		jobWaits = append(jobWaits, waitOf[j.Name])
 	}
 
@@ -372,39 +379,6 @@ func stats(v []float64) Stats {
 	}
 	rank := int(math.Ceil(0.95*float64(len(v)))) - 1
 	return Stats{Count: len(v), Mean: sum / float64(len(v)), P95: v[rank], Max: v[len(v)-1]}
-}
-
-// startedAt is when the job first held want pods at once, so a gang waits for its slowest member. A
-// pod holds its place from its placement until it is evicted or fails, and keeps it once it succeeds,
-// so a replacement pod does not count as another member.
-func startedAt(pods []Pod, want int) (time.Time, bool) {
-	type change struct {
-		t time.Time
-		d int
-	}
-	var changes []change
-	for _, p := range pods {
-		if p.Scheduled.IsZero() {
-			continue
-		}
-		changes = append(changes, change{p.Scheduled, 1})
-		if !p.Finished.IsZero() && p.Phase != string(corev1.PodSucceeded) {
-			changes = append(changes, change{p.Finished, -1})
-		}
-	}
-	sort.Slice(changes, func(a, b int) bool {
-		if !changes[a].t.Equal(changes[b].t) {
-			return changes[a].t.Before(changes[b].t)
-		}
-		return changes[a].d < changes[b].d // a loss at the same instant comes first
-	})
-	held := 0
-	for _, c := range changes {
-		if held += c.d; held >= want {
-			return c.t, true
-		}
-	}
-	return time.Time{}, false
 }
 
 func earliest(a, b time.Time) time.Time {

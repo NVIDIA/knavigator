@@ -73,7 +73,7 @@ func TestSummarizeOutstanding(t *testing.T) {
 	pods := []Pod{
 		{Namespace: "default", Name: "a-0", GPUs: 8, Created: at(0), Scheduled: at(0), Finished: at(10)},
 		// Worker 0 is placed, fails and is replaced; worker 1 never lands.
-		{Namespace: "default", Name: "g-0", Created: at(0), Scheduled: at(1), Finished: at(2)},
+		{Namespace: "default", Name: "g-0", Phase: "Failed", Created: at(0), Scheduled: at(1), Finished: at(2)},
 		{Namespace: "default", Name: "g-0", Created: at(2), Scheduled: at(3), Finished: at(4)},
 		{Namespace: "default", Name: "g-1", Created: at(0)},
 	}
@@ -507,7 +507,7 @@ func TestSizesReplacedPods(t *testing.T) {
 	job := func(n string, pods int) Job {
 		return Job{Name: "default/" + n, Namespace: "default", Submitted: t0, Pods: pods, PodRegexp: n + "-[a-z]+"}
 	}
-	jobs := []Job{job("a", 1), job("b", 1), job("c", 1), job("g", 2)}
+	jobs := []Job{job("a", 1), job("b", 1), job("c", 1), job("g", 2), job("h", 2), job("f", 2), job("d", 2)}
 	pods := []Pod{
 		// a is evicted after it was placed, and its replacement, named anew, finishes.
 		{Namespace: "default", Name: "a-x", GPUs: 4, Phase: phaseDeleted, Created: t0, Scheduled: at(0), Finished: at(10)},
@@ -521,15 +521,31 @@ func TestSizesReplacedPods(t *testing.T) {
 		{Namespace: "default", Name: "g-x", GPUs: 2, Phase: phaseDeleted, Created: t0, Scheduled: at(0), Finished: at(10)},
 		{Namespace: "default", Name: "g-y", GPUs: 2, Created: t0},
 		{Namespace: "default", Name: "g-z", GPUs: 2, Created: at(10), Scheduled: at(20)},
+		// h too, with the replacement bound in the second its predecessor was deleted.
+		{Namespace: "default", Name: "h-x", GPUs: 2, Phase: phaseDeleted, Created: t0, Scheduled: at(0), Finished: at(5).Add(700 * time.Millisecond)},
+		{Namespace: "default", Name: "h-y", GPUs: 2, Created: t0},
+		{Namespace: "default", Name: "h-z", GPUs: 2, Created: at(5), Scheduled: at(5)},
+		// f loses a pod to a failure before its other pod binds, so it starts with the replacement.
+		{Namespace: "default", Name: "f-x", GPUs: 1, Phase: "Failed", Created: t0, Scheduled: at(0), Finished: at(5)},
+		{Namespace: "default", Name: "f-y", GPUs: 1, Phase: "Succeeded", Created: t0, Scheduled: at(10), Finished: at(100)},
+		{Namespace: "default", Name: "f-z", GPUs: 1, Phase: "Succeeded", Created: at(5), Scheduled: at(20), Finished: at(100)},
+		// d asks for different GPUs per pod and has its 3-GPU pod replaced.
+		{Namespace: "default", Name: "d-x", GPUs: 1, Phase: "Succeeded", Created: t0, Scheduled: at(0), Finished: at(100)},
+		{Namespace: "default", Name: "d-y", GPUs: 3, Phase: phaseDeleted, Created: t0, Scheduled: at(0), Finished: at(30)},
+		{Namespace: "default", Name: "d-z", GPUs: 3, Phase: "Succeeded", Created: at(30), Scheduled: at(40), Finished: at(100)},
 	}
 
 	s := Summarize(pods, jobs, 16, at(200), Options{})
 
+	require.Equal(t, "2", s.WaitByFootprint[1].Bucket)
+	require.Equal(t, 1, s.WaitByFootprint[1].Jobs)
 	require.Equal(t, "3-4", s.WaitByFootprint[2].Bucket)
-	require.Equal(t, 4, s.WaitByFootprint[2].Jobs, "replacements do not add GPUs")
-	require.Equal(t, 3, s.JobsStarted)
-	require.Equal(t, 1, s.JobsNeverAdmitted, "g never held both pods")
-	require.Equal(t, 1, s.JobsByGangSize[1].Waiting)
+	require.Equal(t, 6, s.WaitByFootprint[2].Jobs, "replacements do not add GPUs")
+	require.Equal(t, 5, s.JobsStarted)
+	require.Equal(t, 2, s.JobsNeverAdmitted, "g and h never held both pods")
+	require.Equal(t, 2, s.JobsByGangSize[1].Waiting)
+	require.Equal(t, 20.0, s.JobWaitSec.Max, "f starts when its replacement binds")
+	require.Equal(t, 20.0, s.GangAssemblySec.Max, "and its gang is assembled then too")
 	require.Equal(t, 1, s.JobsUnfinished, "only c is unfinished")
 	require.InDelta(t, 4.0*50/3600, s.UnfinishedGPUHours, 1e-9)
 }

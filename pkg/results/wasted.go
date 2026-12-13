@@ -129,7 +129,7 @@ func gangAssemblySec(pods []Pod, jobs []Job) []float64 {
 type span struct{ from, to time.Time }
 
 // shortSpans returns the spans, from the gang's first bind, while it holds fewer than want pods. A
-// bind adds a member and an eviction removes one; a pod that finished stays a member.
+// bind adds a member and a lost attempt removes one; a pod that succeeded stays a member.
 func shortSpans(pods []Pod, want int) []span {
 	type change struct {
 		t time.Time
@@ -140,9 +140,14 @@ func shortSpans(pods []Pod, want int) []span {
 		if p.Scheduled.IsZero() {
 			continue
 		}
-		changes = append(changes, change{p.Scheduled, 1})
-		if p.Phase == phaseDeleted && !p.Finished.IsZero() {
-			changes = append(changes, change{p.Finished, -1})
+		if !lostAttempt(p) {
+			changes = append(changes, change{p.Scheduled, 1})
+			continue
+		}
+		// Scheduled has one second resolution but Finished can be finer, so align the loss to the
+		// second to keep a handover from reading as an overlap, as overbooking does.
+		if fin := p.Finished.Truncate(time.Second); fin.After(p.Scheduled) {
+			changes = append(changes, change{p.Scheduled, 1}, change{fin, -1})
 		}
 	}
 	if len(changes) == 0 {
@@ -152,7 +157,7 @@ func shortSpans(pods []Pod, want int) []span {
 		if !changes[a].t.Equal(changes[b].t) {
 			return changes[a].t.Before(changes[b].t)
 		}
-		return changes[a].d < changes[b].d // an eviction at the same instant comes first
+		return changes[a].d < changes[b].d // a loss at the same instant comes first
 	})
 	short := []span{{from: changes[0].t}}
 	members := 0
