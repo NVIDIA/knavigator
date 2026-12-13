@@ -192,13 +192,7 @@ func mainInternal() error {
 		rec.ReportEvery(ctx, args.results, args.reportEvery, func() []results.Job { return submittedJobs(eng) }, args.speedup)
 	}
 
-	var runErr error
-	for _, workflow := range workflows {
-		log.Infof("Starting workflow %s", workflow.Name)
-		if runErr = runWorkflow(ctx, eng, workflow); runErr != nil {
-			break
-		}
-	}
+	runErr := runWorkflows(ctx, eng, workflows)
 
 	// A stopped open-ended SubmitTrace ends the workflow as intended; later tasks do not run.
 	stopped := errors.Is(runErr, engine.ErrStopped)
@@ -238,12 +232,15 @@ func writeResults(ctx context.Context, eng *engine.Eng, rec *results.Recorder, a
 	return runErr
 }
 
-// runWorkflow runs the tasks of a workflow and leaves the engine reset to the caller, so a later
-// workflow can use the types and objects of an earlier one.
-func runWorkflow(ctx context.Context, eng *engine.Eng, workflow *config.Workflow) error {
-	for _, cfg := range workflow.Tasks {
-		if err := eng.RunTask(ctx, cfg); err != nil {
-			return err
+// runWorkflows runs the tasks of the workflows in order and leaves the engine reset to the caller, so a
+// later workflow can use the types and objects of an earlier one.
+func runWorkflows(ctx context.Context, eng *engine.Eng, workflows []*config.Workflow) error {
+	for _, workflow := range workflows {
+		log.Infof("Starting workflow %s", workflow.Name)
+		for _, cfg := range workflow.Tasks {
+			if err := eng.RunTask(ctx, cfg); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
