@@ -160,10 +160,18 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Without nameFormat the template names the object.
+	// Without nameFormat the template names the object. Cleanup deletes that one name under each kind
+	// of the template, so every document needs it.
 	for n := range names {
-		if len(names[n]) == 0 {
-			names[n] = objs[n][0].Metadata.Name
+		if len(names[n]) != 0 {
+			continue
+		}
+		names[n] = objs[n][0].Metadata.Name
+		for _, obj := range objs[n][1:] {
+			if obj.Metadata.Name != names[n] {
+				return fmt.Errorf("%s: without 'nameFormat' the documents of a template need the same name, but %s %q differs from %q",
+					task.ID(), obj.Kind, obj.Metadata.Name, names[n])
+			}
 		}
 	}
 
