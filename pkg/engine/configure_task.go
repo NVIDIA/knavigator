@@ -373,15 +373,21 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 					newObj.Description = curObj.Description
 					newObj.Labels = curObj.Labels
 					newObj.Annotations = curObj.Annotations
+					if pc.PreemptionPolicy == nil {
+						newObj.PreemptionPolicy = curObj.PreemptionPolicy
+					}
 					log.Infof("Replacing PriorityClass %s with value %d", newObj.Name, newObj.Value)
 					err = task.client.SchedulingV1().PriorityClasses().Delete(ctx, pc.Name, metav1.DeleteOptions{})
 					if err == nil {
 						if _, err = task.client.SchedulingV1().PriorityClasses().Create(ctx, newObj, metav1.CreateOptions{}); err != nil {
-							// Without a class, pods that name it are rejected, so put the old one back.
+							// Without a class, pods that name it are rejected, so put the old one back, also when
+							// the create failed because ctx ended.
+							rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 							curObj.ResourceVersion, curObj.UID = "", ""
-							if _, rerr := task.client.SchedulingV1().PriorityClasses().Create(ctx, curObj, metav1.CreateOptions{}); rerr != nil {
+							if _, rerr := task.client.SchedulingV1().PriorityClasses().Create(rctx, curObj, metav1.CreateOptions{}); rerr != nil {
 								log.Errorf("failed to restore PriorityClass %s: %v", pc.Name, rerr)
 							}
+							rcancel()
 						}
 					}
 				}

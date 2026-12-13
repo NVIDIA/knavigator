@@ -20,11 +20,13 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -605,6 +607,53 @@ func TestReplacePriorityClassRestoresTheOldOneOnFailure(t *testing.T) {
 	require.Equal(t, "team class", restored.Description)
 	require.Empty(t, restored.ResourceVersion)
 	require.Empty(t, restored.UID)
+}
+
+func TestReplacedPriorityClassKeepsItsPreemptionPolicy(t *testing.T) {
+	existing := existingPriorityClass()
+	never := corev1.PreemptNever
+	existing.PreemptionPolicy = &never
+	task, _, created := replaceServer(t, existing, false)
+	require.NoError(t, task.updatePriorityClasses(context.Background()))
+	require.Len(t, *created, 1)
+	require.Equal(t, &never, (*created)[0].PreemptionPolicy, "only the value was asked to change")
+}
+
+func TestReplacePriorityClassRestoresAfterTheContextEnds(t *testing.T) {
+	var posts atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			_ = json.NewEncoder(w).Encode(existingPriorityClass())
+		case http.MethodDelete:
+			_ = json.NewEncoder(w).Encode(map[string]string{"kind": "Status", "apiVersion": "v1", "status": "Success"})
+		case http.MethodPost:
+			if posts.Add(1) == 1 {
+				// The replacement hangs until the task's context ends. The server notices the client
+				// going away only once it has read the body.
+				_, _ = io.Copy(io.Discard, r.Body)
+				<-r.Context().Done()
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.Copy(w, r.Body)
+		}
+	}))
+	defer ts.Close()
+	client, err := kubernetes.NewForConfig(&rest.Config{Host: ts.URL, ContentConfig: rest.ContentConfig{ContentType: "application/json"}})
+	require.NoError(t, err)
+	value := int32(20)
+	task := &ConfigureTask{
+		BaseTask:            BaseTask{taskType: TaskConfigure, taskID: "configure"},
+		configureTaskParams: configureTaskParams{PriorityClasses: []priorityClass{{Name: "high", Value: &value, Op: OpCreate}}},
+		client:              client,
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	require.Error(t, task.updatePriorityClasses(ctx))
+	require.Equal(t, int32(2), posts.Load(), "the old class is put back")
 }
 
 func TestReplacePriorityClassRefusesTheGlobalDefault(t *testing.T) {
