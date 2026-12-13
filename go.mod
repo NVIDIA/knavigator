@@ -1,6 +1,6 @@
 module github.com/NVIDIA/knavigator
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/maja42/goval v1.6.0
