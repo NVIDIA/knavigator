@@ -10,7 +10,7 @@ requests. Every commit needs a sign-off, as described in
 
 You need:
 
-- Go 1.27.4 or later, the version in `go.mod`.
+- Go 1.27.5 or later, the version in `go.mod`.
 - golangci-lint v2.15.0 for `make lint`, the version the Lint step in
   `.github/workflows/go.yml` pins.
 - Helm v3.19.0, the version CI pins, if you change the charts under `charts/`.
