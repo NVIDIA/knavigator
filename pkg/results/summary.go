@@ -127,6 +127,8 @@ type Summary struct {
 	JobsEvictedAgain int `json:"jobs_evicted_again"`
 	// MaxEvictionsPerJob is the most times one job was evicted; a whole gang evicted at once counts once.
 	MaxEvictionsPerJob int `json:"max_evictions_per_job"`
+	// RecoverySec is the time from a running job's loss of a pod until all its pods are placed again.
+	RecoverySec Stats `json:"recovery_sec"`
 	// Stalled is set when the run stopped because nothing was placed or finished for -results.stall.
 	Stalled bool `json:"stalled"`
 	// Harness reports on the cluster under the run: clock offsets, control-plane restarts and, with
@@ -254,7 +256,8 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	}
 	s.PodWaitSec = stats(podWaits)
 	s.JobWaitSec = stats(jobWaits)
-	s.GangAssemblySec = stats(gangAssemblySec(pods, jobs))
+	assembly, recovery := gangSpanSec(pods, jobs)
+	s.GangAssemblySec, s.RecoverySec = stats(assembly), stats(recovery)
 	s.SchedulingThroughput = schedulingThroughput(pods)
 	s.JobsByGangSize = byGangSize(pods, jobs, scheduled, end)
 	s.WaitByClass = byClass(jobs, waitOf, opt.Speedup)
@@ -282,7 +285,7 @@ func (s *Summary) ScaleTime(speedup float64) {
 	for i := range s.EvictionsByPriority {
 		s.EvictionsByPriority[i].GPUHours *= speedup
 	}
-	for _, st := range []*Stats{&s.PodWaitSec, &s.JobWaitSec, &s.GangAssemblySec} {
+	for _, st := range []*Stats{&s.PodWaitSec, &s.JobWaitSec, &s.GangAssemblySec, &s.RecoverySec} {
 		st.Mean *= speedup
 		st.P95 *= speedup
 		st.Max *= speedup
