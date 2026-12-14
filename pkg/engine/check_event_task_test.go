@@ -90,11 +90,20 @@ func TestCheckEventParams(t *testing.T) {
 	}
 }
 
+// submitted is when the objects that checkEvent checks were submitted.
+var submitted = time.Date(2026, 1, 1, 0, 0, 10, 500_000_000, time.UTC)
+
+// event returns an event that occurred a second after submitted.
 func event(ns, kind, name, message string) *corev1.Event {
+	return eventAt(ns, kind, name, message, metav1.NewTime(submitted.Add(time.Second)))
+}
+
+func eventAt(ns, kind, name, message string, last metav1.Time) *corev1.Event {
 	return &corev1.Event{
 		ObjectMeta:     metav1.ObjectMeta{Name: name + "." + kind, Namespace: ns},
 		InvolvedObject: corev1.ObjectReference{Kind: kind, Name: name, Namespace: ns},
 		Message:        message,
+		LastTimestamp:  last,
 	}
 }
 
@@ -103,12 +112,15 @@ func warning(ev *corev1.Event) *corev1.Event {
 	return ev
 }
 
-// checkEvent returns a CheckEvent task for the objects of task "job": Job "big" in namespace "test".
+// checkEvent returns a CheckEvent task for the objects of task "job": Job "big" in namespace "test",
+// submitted at submitted.
 func checkEvent(t *testing.T, client *fake.Clientset, timeout string) *CheckEventTask {
 	t.Helper()
 	eng, err := New(nil, nil, true)
 	require.NoError(t, err)
-	require.NoError(t, eng.SetObjInfo("job", NewObjInfo([]string{"big"}, "test", nil, 1)))
+	info := NewObjInfo([]string{"big"}, "test", nil, 1)
+	info.Submitted = submitted
+	require.NoError(t, eng.SetObjInfo("job", info))
 	params := map[string]interface{}{"refTaskId": "job", "message": `\b(quota|queue)\b`}
 	if len(timeout) != 0 {
 		params["timeout"] = timeout
@@ -150,6 +162,28 @@ func TestCheckEventExec(t *testing.T) {
 				event("test", "Job", "big", "Created pod: big-x7k2p"),
 			},
 			err: `CheckEvent/check: no event about the objects of job matches "\\b(quota|queue)\\b"; one of them says "0/2 nodes are available: 2 Insufficient nvidia.com/gpu"`,
+		},
+		{
+			name: "event in the second of the submission, with whole seconds",
+			events: []runtime.Object{
+				eventAt("test", "Job", "big", "exceeded quota: gpu-limit", metav1.NewTime(submitted.Truncate(time.Second))),
+			},
+		},
+		{
+			name: "event from before the submission",
+			events: []runtime.Object{
+				eventAt("test", "Job", "big", "exceeded quota: gpu-limit", metav1.NewTime(submitted.Add(-time.Minute))),
+			},
+			err: "CheckEvent/check: no event about the objects of job",
+		},
+		{
+			name: "events.k8s.io event with the time in its series",
+			events: []runtime.Object{func() *corev1.Event {
+				ev := eventAt("test", "Pod", "big-x7k2p", "does not fit in queue 'root.gpu-limit'", metav1.Time{})
+				ev.EventTime = metav1.NewMicroTime(submitted.Add(-time.Minute))
+				ev.Series = &corev1.EventSeries{Count: 2, LastObservedTime: metav1.NewMicroTime(submitted.Add(time.Second))}
+				return ev
+			}()},
 		},
 		{
 			name: "event about another object",

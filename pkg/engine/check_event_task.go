@@ -128,7 +128,9 @@ func (task *CheckEventTask) Exec(ctx context.Context) error {
 		}
 		listed = true
 		for _, ev := range events.Items {
-			if !about(ev.InvolvedObject.Name) {
+			// An earlier run can leave events about objects of the same names. Event times can have
+			// whole seconds, so an event from the second of the submission still counts.
+			if !about(ev.InvolvedObject.Name) || eventTime(&ev).Before(info.Submitted.Truncate(time.Second)) {
 				continue
 			}
 			if task.message.MatchString(ev.Message) {
@@ -162,4 +164,18 @@ func (task *CheckEventTask) Exec(ctx context.Context) error {
 	default:
 		return fmt.Errorf("%s: no event about the objects of %s matches %q; one of them says %q", task.ID(), task.RefTaskID, task.Message, seen)
 	}
+}
+
+// eventTime is the last time the event occurred. Events from events.k8s.io/v1 keep repeats in
+// Series and may leave the legacy timestamps zero.
+func eventTime(ev *corev1.Event) time.Time {
+	switch {
+	case ev.Series != nil:
+		return ev.Series.LastObservedTime.Time
+	case !ev.LastTimestamp.IsZero():
+		return ev.LastTimestamp.Time
+	case !ev.EventTime.IsZero():
+		return ev.EventTime.Time
+	}
+	return ev.CreationTimestamp.Time
 }

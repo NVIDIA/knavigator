@@ -178,7 +178,7 @@ The mixed benchmark's templates set the `probe` and `job` labels for the classes
 ```
 
 - `refTaskId` is the ID of the `SubmitObj` task.
-- `message` is a regular expression. An event passes the check when its message matches and it is about an object of the task, or about an object whose name starts with the name of an object of the task and `-`. Controllers name the objects that they create in this way, such as the pods of a Job or the PodGroup of a Volcano Job.
+- `message` is a regular expression. An event passes the check when its message matches and it is about an object of the task, or about an object whose name starts with the name of an object of the task and `-`. Controllers name the objects that they create in this way, such as the pods of a Job or the PodGroup of a Volcano Job. The event must also have last occurred in or after the second of the submission, so an event about objects of the same names from an earlier run does not count.
 - `timeout` is optional. With it, the task checks the events every second until one matches, for at most `timeout`. Without it, the task checks once. `-speedup` does not change `timeout`.
 
 When no event matches, the task fails, and its error shows the message of one event about the objects that did not match, a Warning event if there is one. A failed list of events does not stop the wait. The task fails with the list error only when no list succeeded. Kubernetes deletes events after one hour by default, so check soon after the workload is submitted.
