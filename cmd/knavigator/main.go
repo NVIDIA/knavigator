@@ -192,23 +192,16 @@ func mainInternal() error {
 		rec.ReportEvery(ctx, args.results, args.reportEvery, func() []results.Job { return submittedJobs(eng) }, args.speedup)
 	}
 
-	var runErr error
-	for _, workflow := range workflows {
-		log.Infof("Starting workflow %s", workflow.Name)
-		if runErr = runWorkflow(ctx, eng, workflow, rec != nil); runErr != nil {
-			break
-		}
-	}
+	runErr := runWorkflows(ctx, eng, workflows)
 
 	// A stopped open-ended SubmitTrace ends the workflow as intended; later tasks do not run.
 	stopped := errors.Is(runErr, engine.ErrStopped)
 	if stopped {
 		runErr = nil
 	}
-	if rec == nil {
-		return runErr
+	if rec != nil {
+		runErr = writeResults(ctx, eng, rec, &args, runErr, stopped)
 	}
-	runErr = writeResults(ctx, eng, rec, &args, runErr, stopped)
 	// Cleanup waits for the results so running pods are recorded before they are deleted.
 	if err := eng.Reset(context.WithoutCancel(ctx)); runErr == nil {
 		runErr = err
@@ -239,14 +232,15 @@ func writeResults(ctx context.Context, eng *engine.Eng, rec *results.Recorder, a
 	return runErr
 }
 
-// runWorkflow runs a workflow; with deferReset it leaves the engine reset to the caller.
-func runWorkflow(ctx context.Context, eng *engine.Eng, workflow *config.Workflow, deferReset bool) error {
-	if !deferReset {
-		return engine.Run(ctx, eng, workflow)
-	}
-	for _, cfg := range workflow.Tasks {
-		if err := eng.RunTask(ctx, cfg); err != nil {
-			return err
+// runWorkflows runs the tasks of the workflows in order and leaves the engine reset to the caller, so a
+// later workflow can use the types and objects of an earlier one.
+func runWorkflows(ctx context.Context, eng *engine.Eng, workflows []*config.Workflow) error {
+	for _, workflow := range workflows {
+		log.Infof("Starting workflow %s", workflow.Name)
+		for _, cfg := range workflow.Tasks {
+			if err := eng.RunTask(ctx, cfg); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
