@@ -89,6 +89,20 @@ func TestWriteResultsAfterFailedTask(t *testing.T) {
 	require.NoFileExists(t, filepath.Join(dir, "manifest.json"))
 }
 
+// A workflow can use a type that an earlier workflow of the command registered.
+func TestRunWorkflowsKeepTheRegistry(t *testing.T) {
+	eng, err := engine.New(nil, nil, true)
+	require.NoError(t, err)
+	require.NoError(t, eng.SetObjType("register", &engine.RegisterObjParams{}))
+
+	sleep := func(id string) *config.Workflow {
+		return &config.Workflow{Tasks: []*config.Task{{ID: id, Type: engine.TaskSleep, Params: map[string]interface{}{"timeout": "1ms"}}}}
+	}
+	require.NoError(t, runWorkflows(context.Background(), eng, []*config.Workflow{sleep("a"), sleep("b")}))
+	_, err = eng.GetObjType("register")
+	require.NoError(t, err)
+}
+
 func TestSpeedUp(t *testing.T) {
 	w := &config.Workflow{Tasks: []*config.Task{
 		{Type: "Sleep", Params: map[string]interface{}{"timeout": "2m"}},
