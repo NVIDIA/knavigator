@@ -21,3 +21,5 @@ set -x
 source $REPO_HOME/scripts/env.sh
 
 deploy_kwok
+# Complete pods after their ttl instead of at once, as the example workflows expect
+kubectl apply -f $REPO_HOME/charts/overrides/kwok/pod-complete.yaml

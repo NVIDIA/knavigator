@@ -93,7 +93,9 @@
   {{- $_ := set $params.resources "cpu" (mul .sockets .coresPerSocket (ternary 2 1 (.smt | default false))) }}
 {{- end }}
 
+{{- $hosts := $node.hosts | default list }}
 {{- $count := ($node.count | int) }}
+{{- if $hosts }}{{- $count = len $hosts }}{{- end }}
 {{- $racks := ($node.racks | default 1 | int) }}
 {{/*
 # upTo renders only the first nodes, so knavigator can grow a large fleet in steps. Names are stable,
@@ -107,6 +109,19 @@
 # Racks are numbered from 1 and hold contiguous nodes; label and annotation values can use {{ .rack }}.
 */}}
 {{- $ctx := dict "rack" (add1 (div (mul $index $racks) $count)) "index" $index "Template" $.Template }}
+{{- $name := printf "virtual-%s-%s" $node.type $suffix }}
+{{- $nodeLabels := $labels }}
+{{- $nodeAnnotations := $node.annotations | default dict }}
+{{/*
+# A topology host brings its own name, labels, annotations and template values; the node type's own win.
+*/}}
+{{- with $hosts }}
+  {{- $host := index . $index }}
+  {{- $name = $host.name }}
+  {{- $nodeLabels = merge (deepCopy $labels) ($host.labels | default dict) }}
+  {{- $nodeAnnotations = merge (deepCopy $nodeAnnotations) ($host.annotations | default dict) }}
+  {{- $ctx = merge $ctx ($host.values | default dict) }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Node
@@ -114,22 +129,22 @@ metadata:
   annotations:
     node.alpha.kubernetes.io/ttl: "0"
     kwok.x-k8s.io/node: fake
-    {{- range $key, $value := $node.annotations }}
+    {{- range $key, $value := $nodeAnnotations }}
     {{ $key | quote }}: {{ tpl (toString $value) $ctx | quote }}
     {{- end }}
   labels:
     beta.kubernetes.io/arch: amd64
     beta.kubernetes.io/os: linux
     kubernetes.io/arch: amd64
-    kubernetes.io/hostname: virtual-{{ $node.type }}-{{ $suffix }}
+    kubernetes.io/hostname: {{ $name }}
     kubernetes.io/os: linux
     kubernetes.io/role: agent
     node-role.kubernetes.io/agent: ""
-    {{- range $key, $value := $labels }}
+    {{- range $key, $value := $nodeLabels }}
     {{ $key | quote }}: {{ tpl (toString $value) $ctx | quote }}
     {{- end }}
     type: kwok
-  name: virtual-{{ $node.type }}-{{ $suffix }}
+  name: {{ $name }}
 {{- with $node.taints }}
 spec:
   taints:
@@ -192,12 +207,12 @@ status:
 apiVersion: resource.k8s.io/v1
 kind: ResourceSlice
 metadata:
-  name: virtual-{{ $node.type }}-{{ $suffix }}-{{ $slice.driver | replace "." "-" }}
+  name: {{ $name }}-{{ $slice.driver | replace "." "-" }}
 spec:
   driver: {{ $slice.driver }}
-  nodeName: virtual-{{ $node.type }}-{{ $suffix }}
+  nodeName: {{ $name }}
   pool:
-    name: virtual-{{ $node.type }}-{{ $suffix }}
+    name: {{ $name }}
     generation: 1
     resourceSliceCount: 1
   devices:
@@ -218,12 +233,12 @@ spec:
 apiVersion: resource.k8s.io/v1
 kind: ResourceSlice
 metadata:
-  name: virtual-{{ $node.type }}-{{ $suffix }}-dra-cpu
+  name: {{ $name }}-dra-cpu
 spec:
   driver: dra.cpu
-  nodeName: virtual-{{ $node.type }}-{{ $suffix }}
+  nodeName: {{ $name }}
   pool:
-    name: virtual-{{ $node.type }}-{{ $suffix }}
+    name: {{ $name }}
     generation: 1
     resourceSliceCount: 1
   devices:
