@@ -29,6 +29,11 @@ nodes:
   kubeadmConfigPatches:
   - |
     kind: ClusterConfiguration
+    etcd:
+      local:
+        extraArgs:
+          # About 140k short lived pods outgrow the 2 GiB default.
+          quota-backend-bytes: "8589934592"
     controllerManager:
       extraArgs:
         kube-api-qps: "200"

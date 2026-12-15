@@ -17,13 +17,14 @@ Every scheduler replays the same [`run-trace.yaml`](workflows/run-trace.yaml) on
 | --- | --- |
 | `workflows/config-nodes.yaml` | The fleet and the trace's priority classes |
 | `workflows/run-trace.yaml` | The trace; the scheduler's template comes in as `BENCHMARK_TEMPLATE` |
+| `workflows/run-mixed-1024.yaml` | Eight hours of mixed gangs and single-node jobs on 1024 nodes, for `PRESET=mixed-1024` |
 | `workflows/config-kueue.yaml`, `templates/kueue/` | Kueue queue and job template |
 | `workflows/config-volcano.yaml`, `templates/volcano/` | Volcano scheduler settings and job template |
 | `workflows/config-yunikorn.yaml`, `templates/yunikorn/` | YuniKorn queue and job template |
 | `kwok-stage.yaml` | Completes each pod after its runtime, counted from the container start |
 | `kind.yaml` | A kind cluster with the controller-manager rate limit raised and GPU packing in kube-scheduler |
 | `kube-scheduler.yaml` | The kube-scheduler configuration that `kind.yaml` mounts |
-| `presets/` | The smoke, high-pressure and one-hour pressure settings |
+| `presets/` | The smoke, high-pressure, one-hour pressure and 1024-node mixed settings |
 
 slurm-bridge replays the same workflow from its own harness, `hack/benchmark/scale-trace` in the slurm-bridge repository.
 
@@ -87,7 +88,7 @@ kubectl -n kueue-system set resources deployment kueue-controller-manager -c man
 ./scripts/benchmarks/scale-trace/run-kueue.sh -results ./results-kueue -results.timeout 240m
 ```
 
-Use `run-volcano.sh` the same way for Volcano, and `run-yunikorn.sh` for YuniKorn after `./scripts/schedulers/yunikorn.sh`. YuniKorn runs each gang as placeholder pods first, in the same namespace and with the same GPU requests. Both have started all 12805 jobs at 4096 nodes. The Kueue quota covers 4096 nodes; set `BENCHMARK_KUEUE_GPUS` to eight times the node count for another fleet size. `run-kueue.sh` recreates the queue on each run, so the quota always matches.
+Use `run-volcano.sh` the same way for Volcano, and `run-yunikorn.sh` for YuniKorn after `./scripts/schedulers/yunikorn.sh`. YuniKorn runs each gang as placeholder pods first, in the same namespace and with the same GPU requests. Volcano and Kueue have started all 12805 jobs at 4096 nodes. The Kueue quota covers 4096 nodes; set `BENCHMARK_KUEUE_GPUS` to eight times the node count for another fleet size. `run-kueue.sh` recreates the queue on each run, so the quota always matches.
 
 ## Results
 
@@ -148,3 +149,26 @@ PRESET=pressure-512 ./scripts/benchmarks/scale-trace/run-kueue.sh -results ./res
 ```
 
 `partial-001.json` holds the run at the one-hour mark: utilization, jobs started and finished, and the waits so far. Compare it across schedulers, not `results.json`, which stops at the timeout while jobs still wait. The training gangs add sizes of 128 and 256 nodes, a quarter and half of the fleet, so the trace has jobs of every size up to the drains. Compare these runs only with each other.
+
+### Eight hours on 1024 nodes
+
+`PRESET=mixed-1024` replays [`run-mixed-1024.yaml`](workflows/run-mixed-1024.yaml) on 1024 nodes of 8 GPUs at twice real speed, so a run takes about 4 hours of wall time. Many short gangs, mid and large gangs and single-node jobs keep the fleet full, and four gangs of most of the fleet each need it drained. The first hour arrives at about 1.5 times the fleet and leaves a backlog. Later hours arrive at about 1 time. Time limits are 1.2 times the runtime. The trace digest is `6fa018df40b6`.
+
+| Class | Jobs | Arrivals | Pods | Runtime |
+| --- | --- | --- | --- | --- |
+| `multinode-small` | 19200, and 1600 more in hour 1 | every 1.5 s | gangs of 2 or 4 whole nodes | 5 to 30 s |
+| `multinode-mid` | 300, and 25 more in hour 1 | every 96 s | gangs of 8, 16 or 32 whole nodes | 5 to 20 minutes |
+| `multinode-large` | 131, and 11 more in hour 1 | every 220 s | gangs of 64 or 128 whole nodes | 5 to 10 minutes |
+| `inference` | 46500, and 3900 more in hour 1 | every 0.62 s | 1 pod of 8 GPUs, or 4 GPUs for 1 in 4 | median 5 minutes, at most 30 |
+| `huge` | 4 | at 30 minutes, then every 2 hours | gangs of 704 or 768 nodes | about 15 minutes |
+
+The trace ends with a 1024-node gang that arrives after the eight hours and never runs, so end the run with `-results.timeout`. About 140k pods come and go, more than etcd's default 2 GiB quota holds, so `kind.yaml` raises it to 8 GiB. Size the schedulers as for 4096 nodes, and give YuniKorn more room too, since its scheduler ran out of memory at the chart default:
+
+```bash
+kubectl -n yunikorn set resources deployment yunikorn-scheduler -c yunikorn-scheduler-k8s \
+  --requests=cpu=4,memory=8Gi --limits=cpu=16,memory=8Gi
+PRESET=mixed-1024 ./scripts/benchmarks/scale-trace/run-yunikorn.sh -results ./results-yunikorn-1024 \
+  -results.timeout 250m
+```
+
+Compare these runs only with each other.
