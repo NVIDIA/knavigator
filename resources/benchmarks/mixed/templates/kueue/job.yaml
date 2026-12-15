@@ -21,7 +21,7 @@ metadata:
   name: "{{._NAME_}}"
   namespace: default
   labels:
-    kueue.x-k8s.io/queue-name: team-queue
+    kueue.x-k8s.io/queue-name: {{if eq .account "inference" "research" "trading"}}{{.account}}{{else}}team-queue{{end}}
 {{- with .probes}}{{with index . $.class}}
     scs.arangogutierrez.github.io/probe: "{{.}}"
     scs.arangogutierrez.github.io/job: "{{$.class}}"
