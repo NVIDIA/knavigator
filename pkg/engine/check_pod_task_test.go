@@ -19,6 +19,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -243,4 +244,25 @@ func TestVerifyPodDoesNotBlockOnAFullChannel(t *testing.T) {
 			require.EqualError(t, <-errs, "first result", "the first result is kept")
 		})
 	}
+}
+
+// A pod that several expressions match is one pod, not one per expression.
+func TestCheckPodsCountsAPodOnce(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(v1.PodList{Items: []v1.Pod{
+			{ObjectMeta: metav1.ObjectMeta{Name: "job-0"}, Status: v1.PodStatus{Phase: v1.PodRunning}},
+		}})
+	}))
+	defer srv.Close()
+	client, err := kubernetes.NewForConfig(&rest.Config{Host: srv.URL})
+	require.NoError(t, err)
+
+	task := &CheckPodTask{
+		BaseTask:           BaseTask{taskType: TaskCheckPod, taskID: "check"},
+		checkPodTaskParams: checkPodTaskParams{Status: string(v1.PodRunning)},
+		client:             client,
+	}
+	info := &ObjInfo{Namespace: "default", PodCount: 1, PodRegexp: []string{`^job-`, `-0$`}}
+	require.NoError(t, task.checkPods(context.Background(), info))
 }
