@@ -128,6 +128,23 @@
         "address": {
           "description": "InternalIP of every node of this type.",
           "type": "string"
+        },
+        "hosts": {
+          "description": "One node per host, named after it, in place of count nodes. Knavigator fills it from a topology model.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": {"type": "string"},
+              "labels": {"$ref": "#/definitions/stringMap"},
+              "annotations": {"$ref": "#/definitions/stringMap"},
+              "values": {
+                "description": "Names the type's label and annotation templates can use, such as .domain.",
+                "$ref": "#/definitions/stringMap"
+              }
+            }
+          }
         }
       }
     }
