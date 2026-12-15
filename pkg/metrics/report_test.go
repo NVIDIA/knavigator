@@ -218,3 +218,25 @@ func TestReportResourceUsageDropsDeletedNodes(t *testing.T) {
 		}
 	}
 }
+
+// TestReportResourceUsageDropsOccupancyWithoutAllocatable checks that the occupancy of a node whose
+// allocatable amount drops to zero or goes away, as when its GPUs fail, does not stay at its last value.
+func TestReportResourceUsageDropsOccupancyWithoutAllocatable(t *testing.T) {
+	setupGauges(t)
+
+	resources := []string{"nvidia.com/gpu"}
+	for name, drop := range map[string]func(corev1.ResourceList){
+		"zero":    func(l corev1.ResourceList) { l["nvidia.com/gpu"] = resource.MustParse("0") },
+		"missing": func(l corev1.ResourceList) { delete(l, "nvidia.com/gpu") },
+	} {
+		ReportResourceUsage(t.Context(), newClient(t, testPods(), testNodes()), testNamespace, resources, []string{"zone"})
+		require.Contains(t, series(t, "node_resource_occupancy"), "node=node-1,resource=nvidia.com/gpu,zone=a", name)
+
+		nodes := testNodes()
+		drop(nodes.Items[0].Status.Allocatable)
+		ReportResourceUsage(t.Context(), newClient(t, testPods(), nodes), testNamespace, resources, []string{"zone"})
+
+		require.NotContains(t, series(t, "node_resource_occupancy"), "node=node-1,resource=nvidia.com/gpu,zone=a", name)
+		require.Contains(t, series(t, "node_resource_requests"), "node=node-1,resource=nvidia.com/gpu,zone=a", name)
+	}
+}
