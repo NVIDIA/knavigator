@@ -372,12 +372,12 @@ func TestNodes2JSON(t *testing.T) {
 		{
 			name:  "Case 1: single entry",
 			nodes: []virtualNode{{Type: "dgxa100.40g", Count: 2}},
-			expr:  `nodes=[{"type":"dgxa100.40g","count":2}]`,
+			expr:  `{"nodes":[{"type":"dgxa100.40g","count":2}]}`,
 		},
 		{
 			name:  "Case 2: multiple entries",
 			nodes: []virtualNode{{Type: "dgxa100.80g", Count: 4}, {Type: "cpu-tiny", Count: 4}},
-			expr:  `nodes=[{"type":"dgxa100.80g","count":4},{"type":"cpu-tiny","count":4}]`,
+			expr:  `{"nodes":[{"type":"dgxa100.80g","count":4},{"type":"cpu-tiny","count":4}]}`,
 		},
 		{
 			name: "Case 3: taints and resource slices",
@@ -387,28 +387,28 @@ func TestNodes2JSON(t *testing.T) {
 				Taints:         []corev1.Taint{{Key: "dedicated", Value: "gpu", Effect: corev1.TaintEffectNoExecute}},
 				ResourceSlices: []resourceSlice{{Driver: "gpu.nvidia.com", Devices: 8}},
 			}},
-			expr: `nodes=[{"type":"dgx8","count":1,"taints":[{"key":"dedicated","value":"gpu","effect":"NoExecute"}],` +
-				`"resourceSlices":[{"driver":"gpu.nvidia.com","devices":8}]}]`,
+			expr: `{"nodes":[{"type":"dgx8","count":1,"taints":[{"key":"dedicated","value":"gpu","effect":"NoExecute"}],` +
+				`"resourceSlices":[{"driver":"gpu.nvidia.com","devices":8}]}]}`,
 		},
 		{
 			name:  "Case 4: racks and gpus",
 			nodes: []virtualNode{{Type: "h100", Count: 64, Racks: 8, GPUs: &nodeGPUs{Count: 8, Product: "H100"}}},
-			expr:  `nodes=[{"type":"h100","count":64,"racks":8,"gpus":{"count":8,"product":"H100"}}]`,
+			expr:  `{"nodes":[{"type":"h100","count":64,"racks":8,"gpus":{"count":8,"product":"H100"}}]}`,
 		},
 		{
 			name:  "Case 4b: cpus",
 			nodes: []virtualNode{{Type: "h100", Count: 2, CPUs: &nodeCPUs{Sockets: 2, CoresPerSocket: 48, SMT: true}}},
-			expr:  `nodes=[{"type":"h100","count":2,"cpus":{"sockets":2,"coresPerSocket":48,"smt":true}}]`,
+			expr:  `{"nodes":[{"type":"h100","count":2,"cpus":{"sockets":2,"coresPerSocket":48,"smt":true}}]}`,
 		},
 		{
 			name:  "Case 4c: gpus without DRA",
 			nodes: []virtualNode{{Type: "h100", Count: 2, GPUs: &nodeGPUs{Count: 8, DRA: new(bool)}}},
-			expr:  `nodes=[{"type":"h100","count":2,"gpus":{"count":8,"dra":false}}]`,
+			expr:  `{"nodes":[{"type":"h100","count":2,"gpus":{"count":8,"dra":false}}]}`,
 		},
 		{
 			name:  "Case 5: address",
 			nodes: []virtualNode{{Type: "dgx8", Count: 2, Address: "10.0.0.1"}},
-			expr:  `nodes=[{"type":"dgx8","count":2,"address":"10.0.0.1"}]`,
+			expr:  `{"nodes":[{"type":"dgx8","count":2,"address":"10.0.0.1"}]}`,
 		},
 	}
 	for _, tc := range testCases {
@@ -429,9 +429,9 @@ func TestUpdateVirtualNodesInSteps(t *testing.T) {
 		{
 			name: "new release",
 			calls: []string{
-				`nodes=[{"type":"a","count":300,"upTo":128},{"type":"b","count":100,"upTo":100}]`,
-				`nodes=[{"type":"a","count":300,"upTo":256},{"type":"b","count":100,"upTo":100}]`,
-				`nodes=[{"type":"a","count":300,"upTo":300},{"type":"b","count":100,"upTo":100}]`,
+				`{"nodes":[{"type":"a","count":300,"upTo":128},{"type":"b","count":100,"upTo":100}]}`,
+				`{"nodes":[{"type":"a","count":300,"upTo":256},{"type":"b","count":100,"upTo":100}]}`,
+				`{"nodes":[{"type":"a","count":300,"upTo":300},{"type":"b","count":100,"upTo":100}]}`,
 			},
 		},
 		{
@@ -439,8 +439,8 @@ func TestUpdateVirtualNodesInSteps(t *testing.T) {
 			name:    "existing release",
 			release: `{"nodes":[{"type":"a","count":300,"upTo":256},{"type":"c","count":100}]}`,
 			calls: []string{
-				`nodes=[{"type":"a","count":300,"upTo":256},{"type":"b","count":100,"upTo":100}]`,
-				`nodes=[{"type":"a","count":300,"upTo":300},{"type":"b","count":100,"upTo":100}]`,
+				`{"nodes":[{"type":"a","count":300,"upTo":256},{"type":"b","count":100,"upTo":100}]}`,
+				`{"nodes":[{"type":"a","count":300,"upTo":300},{"type":"b","count":100,"upTo":100}]}`,
 			},
 		},
 		{
@@ -448,16 +448,16 @@ func TestUpdateVirtualNodesInSteps(t *testing.T) {
 			name:    "release without upTo",
 			release: `{"nodes":[{"type":"a","count":300},{"type":"b","count":100}]}`,
 			calls: []string{
-				`nodes=[{"type":"a","count":300,"upTo":128},{"type":"b","count":100,"upTo":100}]`,
-				`nodes=[{"type":"a","count":300,"upTo":256},{"type":"b","count":100,"upTo":100}]`,
-				`nodes=[{"type":"a","count":300,"upTo":300},{"type":"b","count":100,"upTo":100}]`,
+				`{"nodes":[{"type":"a","count":300,"upTo":128},{"type":"b","count":100,"upTo":100}]}`,
+				`{"nodes":[{"type":"a","count":300,"upTo":256},{"type":"b","count":100,"upTo":100}]}`,
+				`{"nodes":[{"type":"a","count":300,"upTo":300},{"type":"b","count":100,"upTo":100}]}`,
 			},
 		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			// A fake helm prints the release's values, or fails without one, and records the
-			// --set-json value of each upgrade.
+			// values file of each upgrade.
 			dir := t.TempDir()
 			calls := filepath.Join(dir, "calls")
 			values := filepath.Join(dir, "values")
@@ -465,7 +465,7 @@ func TestUpdateVirtualNodesInSteps(t *testing.T) {
 				require.NoError(t, os.WriteFile(values, []byte(tc.release), 0o600))
 			}
 			script := "#!/bin/sh\nif [ \"$1\" = get ]; then exec cat " + values + "; fi\n" +
-				"for last; do :; done\necho \"$last\" >> " + calls + "\n"
+				"for last; do :; done\ncat \"$last\" >> " + calls + "\necho >> " + calls + "\n"
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "helm"), []byte(script), 0o755)) // #nosec G306 -- the fake helm on PATH must be executable
 			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 			t.Setenv("KNAVIGATOR_VIRTUAL_NODES_CHART", "chart")
@@ -703,4 +703,31 @@ func TestReplacePriorityClassRefusesAForeignClass(t *testing.T) {
 	task, calls, _ := replaceServer(t, existing, false)
 	require.ErrorContains(t, task.updatePriorityClasses(context.Background()), "not created by knavigator")
 	require.Equal(t, []string{http.MethodGet}, *calls, "nothing is deleted")
+}
+
+func TestConfigureTopology(t *testing.T) {
+	model := filepath.Join(t.TempDir(), "model.yaml")
+	require.NoError(t, os.WriteFile(model, []byte(
+		"switches:\n  spine: {switches: [leaf]}\nblocks:\n- switch: leaf\n  nodes: [\"n[1-2]\"]\n"+
+			"  annotations: {accelerator.topology.test/domain: nvl1}\n"), 0o600))
+
+	newTask := func(node map[string]interface{}) (*ConfigureTask, error) {
+		return newConfigureTask(testK8sClient, &config.Task{ID: "configure", Type: TaskConfigure,
+			Params: map[string]interface{}{"nodes": []interface{}{node}, "timeout": "1m"}})
+	}
+
+	task, err := newTask(map[string]interface{}{"type": "gb300", "topology": model})
+	require.NoError(t, err)
+	node := task.Nodes[0]
+	require.Equal(t, 2, node.Count)
+	require.Equal(t, "n2", node.Hosts[1].Name)
+	require.Equal(t, "nvl1", node.Hosts[1].Values["domain"])
+	require.Equal(t, "leaf", node.Hosts[1].Labels["fabric.topograph.run/tier-0"])
+	require.Equal(t, "1", node.Hosts[1].Labels["topology.knavigator.nvidia.com/domain-node"])
+
+	_, err = newTask(map[string]interface{}{"type": "gb300", "topology": model, "count": 2})
+	require.EqualError(t, err, "Configure/configure: node type gb300 takes its nodes from topology, so it cannot set count or racks")
+
+	_, err = newTask(map[string]interface{}{"type": "gb300", "topology": filepath.Join(t.TempDir(), "missing.yaml")})
+	require.ErrorContains(t, err, "missing.yaml")
 }
