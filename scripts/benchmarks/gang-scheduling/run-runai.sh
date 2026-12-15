@@ -16,8 +16,7 @@
 
 set -e
 
-REPO_HOME=$(readlink -f $(dirname $(readlink -f "$0"))/../../../)
-# The workflows name their templates relative to the repository root.
-cd "$REPO_HOME"
+# shellcheck source=../common.sh
+source "$(dirname "$(readlink -f "$0")")/../common.sh"
 
 $REPO_HOME/bin/knavigator -workflow "$REPO_HOME/resources/benchmarks/gang-scheduling/workflows/{config-nodes.yaml,config-runai.yaml,run-test-lw.yaml}"
