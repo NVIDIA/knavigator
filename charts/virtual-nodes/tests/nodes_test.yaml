@@ -53,6 +53,54 @@ tests:
           value: virtual-h100-1544331671n
         documentIndex: 6
 
+  # Knavigator fills hosts from a topology model; the type's own labels and annotations win.
+  - it: names each host's node after it and merges its labels, annotations and values
+    set:
+      nodes:
+        - type: gb300
+          count: 0
+          upTo: 1
+          labels:
+            example.com/rack: "{{ .subdomain }}"
+            example.com/pool: type
+          annotations:
+            example.com/spec: "nvl:{{ .domain }}"
+          hosts:
+            - name: a1
+              labels:
+                example.com/pool: host
+                accelerator.topograph.run/domain: domain-a
+              annotations:
+                topograph.run/instance: i-a1
+              values:
+                domain: domain-a
+                subdomain: rack-a1
+            - name: a2
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: a1
+      - equal:
+          path: metadata.labels["kubernetes.io/hostname"]
+          value: a1
+      - equal:
+          path: metadata.labels["example.com/rack"]
+          value: rack-a1
+      - equal:
+          path: metadata.labels["example.com/pool"]
+          value: type
+      - equal:
+          path: metadata.labels["accelerator.topograph.run/domain"]
+          value: domain-a
+      - equal:
+          path: metadata.annotations["example.com/spec"]
+          value: nvl:domain-a
+      - equal:
+          path: metadata.annotations["topograph.run/instance"]
+          value: i-a1
+
   - it: renders only the first upTo nodes, with the names they have in the full fleet
     set:
       nodes:

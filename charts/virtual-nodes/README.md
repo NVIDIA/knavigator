@@ -39,6 +39,7 @@ Each entry in `nodes`:
 | `taints` | list | Node taints, as in a Node spec. |
 | `address` | string | InternalIP of every node of this type. |
 | `racks` | integer | Spread the nodes evenly over this many racks, numbered from 1 as `{{ .rack }}`. Default 1. |
+| `hosts` | list | One node per host in place of `count` nodes, each with a `name` and optional `labels`, `annotations` and template `values` such as `{{ .domain }}`. The type's own labels and annotations win. Knavigator fills it from a topology model. |
 | `gpus.count` | integer | Sets `nvidia.com/gpu` and the `nvidia.com/gpu.count` label. |
 | `gpus.product` | string | Sets the `nvidia.com/gpu.product` label and the `productName` device attribute. |
 | `gpus.dra` | boolean | `false` skips the `gpu.nvidia.com` ResourceSlice, for schedulers that would count each GPU twice. Default true. |
