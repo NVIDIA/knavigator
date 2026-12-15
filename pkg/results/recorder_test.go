@@ -301,3 +301,18 @@ func TestPartialHonorsBSLDFloor(t *testing.T) {
 	require.NoError(t, err)
 	require.InDelta(t, 110.0/60, *s.BSLDMacro, 1e-9)
 }
+
+func TestObserveSkipsYuniKornPlaceholders(t *testing.T) {
+	r := &Recorder{pods: map[types.UID]*Pod{}, events: map[types.UID]*Event{}}
+	placeholder, legacy, work := gpuPod("tg-gang-0"), gpuPod("tg-gang-1"), gpuPod("job-0")
+	placeholder.Annotations = map[string]string{"internal.yunikorn.apache.org/placeholder": "true"}
+	legacy.Annotations = map[string]string{"yunikorn.apache.org/placeholder": "true"}
+
+	for _, p := range []*corev1.Pod{placeholder, legacy, work} {
+		r.observe(p, false)
+	}
+
+	pods := r.snapshot()
+	require.Len(t, pods, 1)
+	require.Equal(t, "job-0", pods[0].Name)
+}

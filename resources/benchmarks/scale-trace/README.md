@@ -19,6 +19,7 @@ Every scheduler replays the same [`run-trace.yaml`](workflows/run-trace.yaml) on
 | `workflows/run-trace.yaml` | The trace; the scheduler's template comes in as `BENCHMARK_TEMPLATE` |
 | `workflows/config-kueue.yaml`, `templates/kueue/` | Kueue queue and job template |
 | `workflows/config-volcano.yaml`, `templates/volcano/` | Volcano scheduler settings and job template |
+| `workflows/config-yunikorn.yaml`, `templates/yunikorn/` | YuniKorn queue and job template |
 | `kwok-stage.yaml` | Completes each pod after its runtime, counted from the container start |
 | `kind.yaml` | A kind cluster with the controller-manager rate limit raised and GPU packing in kube-scheduler |
 | `kube-scheduler.yaml` | The kube-scheduler configuration that `kind.yaml` mounts |
@@ -86,7 +87,7 @@ kubectl -n kueue-system set resources deployment kueue-controller-manager -c man
 ./scripts/benchmarks/scale-trace/run-kueue.sh -results ./results-kueue -results.timeout 240m
 ```
 
-Use `run-volcano.sh` the same way for Volcano. Both have started all 12805 jobs at 4096 nodes. The Kueue quota covers 4096 nodes; set `BENCHMARK_KUEUE_GPUS` to eight times the node count for another fleet size. `run-kueue.sh` recreates the queue on each run, so the quota always matches.
+Use `run-volcano.sh` the same way for Volcano, and `run-yunikorn.sh` for YuniKorn after `./scripts/schedulers/yunikorn.sh`. YuniKorn runs each gang as placeholder pods first, in the same namespace and with the same GPU requests. Both have started all 12805 jobs at 4096 nodes. The Kueue quota covers 4096 nodes; set `BENCHMARK_KUEUE_GPUS` to eight times the node count for another fleet size. `run-kueue.sh` recreates the queue on each run, so the quota always matches.
 
 ## Results
 
