@@ -69,6 +69,16 @@ tasks:
     type: task2`,
 			err: "missing task ID for tasks[0]",
 		},
+		{
+			name: "Case 4: empty task",
+			config: `
+name: test
+tasks:
+- id: task1
+  type: Task1
+- `,
+			err: "empty task for tasks[1]",
+		},
 	}
 
 	for _, tc := range testCases {
