@@ -46,7 +46,7 @@ For convenience, we have included them in [scripts/install_kwok.sh](../scripts/i
 
 ## Setting up virtual nodes
 
-Virtual nodes are configured by setting the following node attributes: `type`, `count`, `annotations`, `labels`, `resources`, `conditions`, `taints`, `resourceSlices`, `gpus`, `cpus`, `racks`, and `address`. The `type` and `count` attributes are mandatory, while the rest are optional.
+Virtual nodes are configured by setting the following node attributes: `type`, `count`, `topology`, `annotations`, `labels`, `resources`, `conditions`, `taints`, `resourceSlices`, `gpus`, `cpus`, `racks`, and `address`. The `type` attribute is mandatory, and so is `count` unless `topology` gives the nodes (see [Nodes from a topograph model](#nodes-from-a-topograph-model)). The rest are optional.
 
 There are three pre-defined node types:
 - [dgxa100.40g](https://docs.nvidia.com/dgx/dgxa100-user-guide/introduction-to-dgxa100.html#hardware-overview)
@@ -144,6 +144,29 @@ There are two ways to set up virtual nodes in the cluster, both of which require
 
   The task installs the released `virtual-nodes` chart. Set `KNAVIGATOR_VIRTUAL_NODES_CHART` to a chart path, such as `charts/virtual-nodes`, to use a local copy instead.
 
+### Nodes from a topograph model
+
+A [topograph](https://github.com/dsx-ai-factory/topograph) model file describes a cluster's switch tree and its accelerator domains (see topograph's [modeling guide](https://github.com/dsx-ai-factory/topograph/blob/main/docs/modeling.md)). Pass one with `-topology`, and set `topology: ${topology_file}` on a node type in place of `count`. Knavigator makes one node per host of the model, named after the host. Topograph's own code reads the model and computes the labels, so each node gets the labels topograph sets on a real cluster of the same shape:
+
+- `fabric.topograph.run/tier-0` names the switch nearest the node, `tier-1` the one above it, and so on.
+- `accelerator.topograph.run/domain` and `accelerator.topograph.run/sub-domain` name the node's accelerator domain, such as an NVLink domain, and its sub-domain.
+- The model's own labels, and the annotations topograph's `kwok-nodes` sets.
+
+Any scheduler that reads these labels can run on the model, and a workflow can map them to the labels another scheduler reads. Label and annotation values of the node type can use `{{ .domain }}`, `{{ .subdomain }}`, `{{ .tier0 }}`, `{{ .tier1 }}` and so on, with the same values as topograph's labels, and the node type's own labels win over the model's. These nodes need `virtual-nodes` chart 0.5.0 or later; until it is released, set `KNAVIGATOR_VIRTUAL_NODES_CHART` to the repository's `charts/virtual-nodes`.
+
+Workflows refer to groups by number, so one workflow fits any model. Each node gets `topology.knavigator.nvidia.com/<level>` with its group number at that level and `topology.knavigator.nvidia.com/<level>-node` with its place in the group, both from 0 in file order. The levels are `domain`, `subdomain`, `tier0`, `tier1` and so on. `-topology` also sets workflow variables: `topology_file`, `topology_nodes`, and for each level `topology_<level>_groups` and `topology_<level>_size`, the node count of group 0. For example,
+```yaml
+- type: gpu-tray
+  topology: ${topology_file}
+  gpus:
+    count: 4
+```
+```bash
+./bin/knavigator -topology my-cluster.yaml -workflow config-nodes.yaml,run.yaml
+```
+
+The model can live outside this repository. [resources/topology](../resources/topology) has two small examples, and the [topology model benchmark](../resources/benchmarks/README.md#topology-model-benchmark-test) runs a placement check on any model. Until a `virtual-nodes` chart with `hosts` is released, set `KNAVIGATOR_VIRTUAL_NODES_CHART=charts/virtual-nodes`.
+
 > :warning: **Warning:** Ensure you deploy virtual nodes as the final step before launching `knavigator`. If you deploy any components after virtual nodes are created, the pods for these components might be assigned to virtual nodes, which could break their functionality.
 
 ## Running Knavigator
@@ -172,6 +195,8 @@ Workflow files can reference `${name}` or `${name:-default}`, and `-var name=val
 ```bash
 ./bin/knavigator -workflow my-workflow.yaml -var nodes=2048 -var gangSize=2048
 ```
+
+A reference may name another, as in `${topology_${level}_size}`: inner references expand first. Names that start with `topology_` come from `-topology` and cannot be set with `-var`, and a workflow need not use them.
 
 Substitution covers the whole file, comments included. Write `$${name}` for a literal `${name}`, such as a shell variable in a container command. A default cannot contain `}`. Quote a reference when its value may hold YAML syntax such as `: ` or `#`.
 
