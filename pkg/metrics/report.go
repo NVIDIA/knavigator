@@ -84,13 +84,18 @@ func ReportResourceUsage(ctx context.Context, client *kubernetes.Clientset, name
 			}
 			nodeResourceRequests.WithLabelValues(labelValues...).Set(val)
 			// get resource usage in percents
+			var allocatable float64
 			if v, ok := node.Status.Allocatable[corev1.ResourceName(resource)]; ok {
-				if allocatable := v.AsApproximateFloat64(); allocatable > 0 {
-					occ := val / allocatable
+				allocatable = v.AsApproximateFloat64()
+			}
+			if allocatable > 0 {
+				occ := val / allocatable
 
-					log.V(4).InfoS("metrics", "node", node.Name, "resource", resource, "allocatable", allocatable, "requests", val, "occupancy", occ)
-					nodeResourceOccupancy.WithLabelValues(labelValues...).Set(occ * 100.0)
-				}
+				log.V(4).InfoS("metrics", "node", node.Name, "resource", resource, "allocatable", allocatable, "requests", val, "occupancy", occ)
+				nodeResourceOccupancy.WithLabelValues(labelValues...).Set(occ * 100.0)
+			} else {
+				// A node that has lost the resource, for example to failed GPUs, has no occupancy.
+				nodeResourceOccupancy.DeleteLabelValues(labelValues...)
 			}
 			// get resource limits
 			if v, ok := list.limits[corev1.ResourceName(resource)]; ok {
