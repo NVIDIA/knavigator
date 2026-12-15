@@ -40,12 +40,14 @@ tasks:
   type: SubmitObj
   params:
     refTaskId: register-queue
+    canExist: true
     params:
       name: default
 - id: test-queue
   type: SubmitObj
   params:
     refTaskId: register-queue
+    canExist: true
     params:
       name: test
       parentQueue: default
