@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# config-kueue-accounts.yaml repeats this file for QUEUES=account; change both together.
 name: config-kueue
 description: register, deploy and configure kueue custom resources
 tasks:
@@ -65,6 +66,34 @@ tasks:
     canExist: true
     params:
       name: team-queue
+      namespace: default
+      clusterQueue: team
+# Jobs of the mixed trace name their account's LocalQueue; here all of them feed the one queue.
+- id: create-inference-local-queue
+  type: SubmitObj
+  params:
+    refTaskId: register-local-queue
+    canExist: true
+    params:
+      name: inference
+      namespace: default
+      clusterQueue: team
+- id: create-research-local-queue
+  type: SubmitObj
+  params:
+    refTaskId: register-local-queue
+    canExist: true
+    params:
+      name: research
+      namespace: default
+      clusterQueue: team
+- id: create-trading-local-queue
+  type: SubmitObj
+  params:
+    refTaskId: register-local-queue
+    canExist: true
+    params:
+      name: trading
       namespace: default
       clusterQueue: team
 - id: configure
