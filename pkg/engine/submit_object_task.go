@@ -233,12 +233,13 @@ func (task *SubmitObjTask) getGenericObjects(regObjParams *RegisterObjParams) ([
 		}
 
 		if regObjParams.podNameTpl != nil {
-			data, err := utils.ExecTemplate(regObjParams.podNameTpl, task.Params)
-			if err != nil {
-				return nil, nil, 0, nil, err
+			// The pod name format is a regexp, not YAML: ExecTemplate's conversion to JSON
+			// would double each backslash, so "\d" would no longer match a digit.
+			var re strings.Builder
+			if err = regObjParams.podNameTpl.Execute(&re, task.Params); err != nil {
+				return nil, nil, 0, nil, fmt.Errorf("failed to execute template: %w", err)
 			}
-			re := strings.Trim(strings.TrimSpace(string(data)), "\"")
-			podRegexp = append(podRegexp, re)
+			podRegexp = append(podRegexp, strings.TrimSpace(re.String()))
 		}
 	}
 
