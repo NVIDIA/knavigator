@@ -26,6 +26,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/signal"
@@ -42,6 +43,7 @@ import (
 	"github.com/NVIDIA/knavigator/pkg/engine"
 	"github.com/NVIDIA/knavigator/pkg/results"
 	"github.com/NVIDIA/knavigator/pkg/server"
+	"github.com/NVIDIA/knavigator/pkg/topology"
 	"github.com/NVIDIA/knavigator/pkg/utils"
 )
 
@@ -49,6 +51,7 @@ type Args struct {
 	kubeCfg      config.KubeConfig
 	workflow     string
 	vars         config.Vars
+	topology     string
 	port         int
 	bind         string
 	cleanupInfo  engine.CleanupInfo
@@ -80,6 +83,7 @@ func mainInternal() error {
 	flag.BoolVar(&args.cleanupInfo.Enabled, "cleanup", false, "delete objects")
 	flag.DurationVar(&args.cleanupInfo.Timeout, "cleanup.timeout", engine.DefaultCleanupTimeout, "time limit for cleanup")
 	flag.StringVar(&args.workflow, "workflow", "", "comma-separated list of workflow config files and dirs (mutually exclusive with the 'port' flag)")
+	flag.StringVar(&args.topology, "topology", "", "topograph model file; sets ${topology_file} and the model's topology_* vars (requires 'workflow')")
 	flag.Var(args.vars, "var", "name=value for ${name} or ${name:-default} in workflow files; repeatable (requires 'workflow')")
 	flag.IntVar(&args.port, "port", 0, "listening port (mutually exclusive with the 'workflow' flag)")
 	flag.StringVar(&args.bind, "bind", "", "listening address, for example 127.0.0.1; empty listens on all interfaces (requires 'port')")
@@ -407,6 +411,23 @@ func validate(args *Args) error {
 
 	if len(args.vars) != 0 && len(args.workflow) == 0 {
 		return fmt.Errorf("'var' requires 'workflow'")
+	}
+
+	if len(args.topology) != 0 {
+		if len(args.workflow) == 0 {
+			return fmt.Errorf("'topology' requires 'workflow'")
+		}
+		// Checked here, so a bad model stops the run before any task.
+		model, err := topology.Load(args.topology)
+		if err != nil {
+			return err
+		}
+		file, err := filepath.Abs(args.topology)
+		if err != nil {
+			return err
+		}
+		maps.Copy(args.vars, model.Vars())
+		args.vars[config.TopologyVarPrefix+"file"] = file
 	}
 
 	// Written as a negation so that NaN, which compares false with everything, is rejected too.

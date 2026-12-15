@@ -224,3 +224,21 @@ The run script takes the shape, a results directory, and extra flags for Knaviga
 ```
 
 The shapes are `three-level`, `uneven` and `nvl72`. Each checked job's level comes from a `-var`, named after the job: `t1_required`, `t2_preferred`, `t3_required`, `v1_required`, `v2_preferred`, `n1_required`, `n2_preferred`, and `pending_required` for the job that must wait. An empty value, such as `-var t2_preferred=`, drops that job's topology annotations, so a run can show that its check fails when the scheduler is not asked for topology. The results record `-results.rack-label` as the rack, or the NVLink domain on `nvl72`.
+
+## Topology Model Benchmark Test
+
+The topology-model benchmark checks gang placement on any [topograph model](../../docs/deployment.md#nodes-from-a-topograph-model), so a cluster shape can be tested without writing its nodes by hand. The model can live outside this repository. One workflow serves every level of every model, because it names groups by number.
+
+For a level such as `domain` or `tier0`, [run-placement.yaml](topology-model/workflows/run-placement.yaml) frees every node of group 0 except one, and one node of group 1. It submits a gang as large as group 0 that asks for one group at that level. The free nodes could hold the gang, so a scheduler that ignores topology would split it. The gang must stay pending for `pending_window` (default 30 seconds) with no pod Running. The workflow then frees the last node of group 0, and every pod must run on a node of group 0.
+
+Each scheduler needs a small adapter. It sets `group_label`, the label the scheduler groups by; `hold` and `free`, the node states that keep a node from the gang or give it back; and `job_template`, the gang's job. The Kueue adapter holds a node by cordoning it and asks for the level with `kueue.x-k8s.io/podset-required-topology`. A gang of one node cannot be split, so `run-kueue.sh` stops on a level with one group or with one node in group 0.
+
+### Example
+
+The run script takes the model and the levels to check, `domain` and `tier0` by default. Extra Knavigator flags follow `--`.
+
+```bash
+./scripts/schedulers/kueue.sh
+export KNAVIGATOR_VIRTUAL_NODES_CHART=charts/virtual-nodes
+./scripts/benchmarks/topology-model/run-kueue.sh resources/topology/uneven-two-level.yaml domain subdomain tier0 tier1
+```
