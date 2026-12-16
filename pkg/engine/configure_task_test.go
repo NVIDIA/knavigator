@@ -34,6 +34,7 @@ import (
 	"go.yaml.in/yaml/v3"
 	corev1 "k8s.io/api/core/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
@@ -206,6 +207,15 @@ func TestNewConfigureTask(t *testing.T) {
 				"deploymentRestarts": []interface{}{map[string]interface{}{"namespace": "name"}},
 			},
 			err: "Configure/configure: must provide either name or labels when restarting deployment",
+		},
+		{
+			name:       "Case 7b1: Pod kill without labels",
+			simClients: true,
+			params: map[string]interface{}{
+				"timeout":  "1m",
+				"podKills": []interface{}{map[string]interface{}{"namespace": "sched"}},
+			},
+			err: "Configure/configure: must provide namespace and labels when killing pods",
 		},
 		{
 			name:       "Case 7c: Both deployment name and labels are present",
@@ -704,4 +714,71 @@ func TestConfigureTopology(t *testing.T) {
 
 	_, err = newTask(map[string]interface{}{"type": "gb300", "topology": filepath.Join(t.TempDir(), "missing.yaml")})
 	require.ErrorContains(t, err, "missing.yaml")
+}
+
+// podKillServer lists pods, records each delete request, and serves a deleted pod for `stops`
+// more GETs before it answers 404, as a pod does while its containers stop.
+func podKillServer(t *testing.T, pods []corev1.Pod, stops int) (*ConfigureTask, *[]string, *[]metav1.DeleteOptions) {
+	var calls []string
+	var deletes []metav1.DeleteOptions
+	gets := map[string]int{}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		name := filepath.Base(r.URL.Path)
+		switch {
+		case r.Method == http.MethodGet && name == "pods":
+			require.Equal(t, "app=sched", r.URL.Query().Get("labelSelector"))
+			_ = json.NewEncoder(w).Encode(&corev1.PodList{Items: pods})
+		case r.Method == http.MethodDelete:
+			var opts metav1.DeleteOptions
+			_ = json.NewDecoder(r.Body).Decode(&opts)
+			deletes = append(deletes, opts)
+			_ = json.NewEncoder(w).Encode(map[string]string{"kind": "Status", "apiVersion": "v1", "status": "Success"})
+		case r.Method == http.MethodGet:
+			if gets[name] < stops {
+				gets[name]++
+				for i := range pods {
+					if pods[i].Name == name {
+						_ = json.NewEncoder(w).Encode(&pods[i])
+					}
+				}
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": "NotFound", "code": 404})
+		}
+	}))
+	t.Cleanup(ts.Close)
+
+	// client-go sends core types as protobuf by default; JSON lets the server read the delete options.
+	client, err := kubernetes.NewForConfig(&rest.Config{Host: ts.URL, ContentConfig: rest.ContentConfig{ContentType: "application/json"}})
+	require.NoError(t, err)
+	task := &ConfigureTask{BaseTask: BaseTask{taskType: TaskConfigure, taskID: "configure"}, client: client}
+	return task, &calls, &deletes
+}
+
+func TestKillPodsWaitsUntilThePodsAreGone(t *testing.T) {
+	pod := corev1.Pod{}
+	pod.Name, pod.Namespace, pod.UID = "sched-1", "ns", "uid-1"
+	task, calls, deletes := podKillServer(t, []corev1.Pod{pod}, 1)
+
+	err := task.killPods(context.Background(), &podKill{Namespace: "ns", Labels: map[string]string{"app": "sched"}})
+	require.NoError(t, err)
+	require.Len(t, *deletes, 1)
+	require.Equal(t, int64(1), *(*deletes)[0].GracePeriodSeconds)
+	require.Equal(t, []string{
+		"GET /api/v1/namespaces/ns/pods",
+		"DELETE /api/v1/namespaces/ns/pods/sched-1",
+		"GET /api/v1/namespaces/ns/pods/sched-1", // still stopping
+		"GET /api/v1/namespaces/ns/pods/sched-1", // gone
+	}, *calls)
+}
+
+func TestKillPodsFailsWithoutAPod(t *testing.T) {
+	task, _, deletes := podKillServer(t, nil, 0)
+
+	err := task.killPods(context.Background(), &podKill{Namespace: "ns", Labels: map[string]string{"app": "sched"}})
+	require.EqualError(t, err, "no pod with labels app=sched in namespace ns to kill")
+	require.Empty(t, *deletes)
 }

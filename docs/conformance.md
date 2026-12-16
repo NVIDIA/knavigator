@@ -6,6 +6,7 @@ The conformance tests show which kinds of workload a scheduler handles, such as 
 |------|-----------|
 | [job-gang](../resources/conformance/job-gang) | a 3-pod gang that fits on only 2 nodes places no pod, and all 3 pods run once a third node opens |
 | [node-drain](../resources/conformance/node-drain) | a job's 2 pods, evicted when their node is drained, run again on other nodes and not on the drained node |
+| [scheduler-restart](../resources/conformance/scheduler-restart) | running jobs keep their pods through a crash of the scheduler, and a job submitted during the crash runs all its pods |
 | [standard-workloads](../resources/conformance/standard-workloads) | a Job and a JobSet, submitted through their own APIs, run all their pods |
 
 ## Running the tests
