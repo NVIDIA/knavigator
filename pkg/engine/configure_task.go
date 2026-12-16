@@ -393,7 +393,7 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 					if pc.PreemptionPolicy == nil {
 						newObj.PreemptionPolicy = curObj.PreemptionPolicy
 					}
-					log.Infof("Replacing PriorityClass %s with value %d", newObj.Name, newObj.Value)
+					log.InfoS("Replacing PriorityClass", "name", newObj.Name, "value", newObj.Value)
 					err = task.client.SchedulingV1().PriorityClasses().Delete(ctx, pc.Name, metav1.DeleteOptions{})
 					if err == nil {
 						if _, err = task.client.SchedulingV1().PriorityClasses().Create(ctx, newObj, metav1.CreateOptions{}); err != nil {
@@ -402,7 +402,7 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 							rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 							curObj.ResourceVersion, curObj.UID = "", ""
 							if _, rerr := task.client.SchedulingV1().PriorityClasses().Create(rctx, curObj, metav1.CreateOptions{}); rerr != nil {
-								log.Errorf("failed to restore PriorityClass %s: %v", pc.Name, rerr)
+								log.ErrorS(rerr, "Cannot restore PriorityClass", "name", pc.Name)
 							}
 							rcancel()
 						}
@@ -602,7 +602,7 @@ func upgradeVirtualNodes(ctx context.Context, chart []string, values []byte) err
 
 	args := append([]string{"upgrade", "--install", "virtual-nodes"}, chart...)
 	args = append(args, "--wait", "--values", file.Name())
-	log.V(4).Infof("Updating nodes with %v: %s", append([]string{"helm"}, args...), values)
+	log.V(4).InfoS("Updating nodes", "command", append([]string{"helm"}, args...), "values", string(values))
 	return runCommand(ctx, "helm", args)
 }
 
