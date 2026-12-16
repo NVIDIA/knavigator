@@ -374,6 +374,18 @@ func TestNewSubmitObjTask(t *testing.T) {
 	}
 }
 
+// A backslash in podNameFormat, as in the "{{._NAME_}}-\d+-\S+" example, reaches the regexp unchanged.
+func TestGetGenericObjectsKeepsPodNameEscapes(t *testing.T) {
+	podNameTpl, err := template.New("podname").Parse(`{{._NAME_}}-\d+-\S+`)
+	require.NoError(t, err)
+	task := &SubmitObjTask{submitObjTaskParams: submitObjTaskParams{Count: 1, Params: map[string]interface{}{}}}
+
+	_, _, _, podRegexp, err := task.getGenericObjects(&RegisterObjParams{NameFormat: "job1", podNameTpl: podNameTpl})
+	require.NoError(t, err)
+	require.Equal(t, []string{`job1-\d+-\S+`}, podRegexp)
+	require.Regexp(t, podRegexp[0], "job1-0-abcde")
+}
+
 // With canExist, an object that already exists must be skipped while the
 // remaining objects are still created and the task info is registered.
 func TestSubmitObjTaskExecCanExistContinues(t *testing.T) {
@@ -483,6 +495,19 @@ func TestSubmitObjTaskExecTracksObjectsCreatedBeforeAFailure(t *testing.T) {
 	require.NoError(t, err, "the objects created before the failure are tracked")
 	require.Len(t, info.Names, 2, "the created object and the one that failed")
 	require.Equal(t, "default", info.Namespace)
+}
+
+// A document that renders empty is an error, not a nil object that Exec would dereference.
+func TestGetGenericObjectsRejectsAnEmptyDocument(t *testing.T) {
+	objTpl, err := template.New("cm").Parse("{{if .withcm}}\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n{{end}}\n")
+	require.NoError(t, err)
+	task := &SubmitObjTask{
+		BaseTask:            BaseTask{taskType: TaskSubmitObj, taskID: "submit"},
+		submitObjTaskParams: submitObjTaskParams{Count: 1, Params: map[string]interface{}{"withcm": false}},
+	}
+
+	_, _, _, _, err = task.getGenericObjects(&RegisterObjParams{objTpl: []*template.Template{objTpl}})
+	require.EqualError(t, err, "SubmitObj/submit: document 1 of the template renders no object")
 }
 
 // A task without a 'params' map must still submit objects whose names come

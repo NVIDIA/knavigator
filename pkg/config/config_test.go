@@ -69,6 +69,16 @@ tasks:
     type: task2`,
 			err: "missing task ID for tasks[0]",
 		},
+		{
+			name: "Case 4: empty task",
+			config: `
+name: test
+tasks:
+- id: task1
+  type: Task1
+- `,
+			err: "empty task for tasks[1]",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -261,6 +271,20 @@ tasks:
 	}
 }
 
+func TestNestedVars(t *testing.T) {
+	used := map[string]bool{}
+	vars := Vars{"level": "domain", "size_domain": "18", "self": "$${self}", "cmd": "echo ${HOME}"}
+	out, err := vars.expand([]byte("${size_${level}} $${size_${level}} ${self} ${cmd} ${size_${other:-domain}} ${x:-$y}"), used)
+	require.NoError(t, err)
+	require.Equal(t, "18 ${size_domain} $${self} echo ${HOME} 18 $y", string(out),
+		"escaped refs, values and defaults go in as written")
+
+	_, err = vars.expand([]byte("${size_${missing}}"), used)
+	require.EqualError(t, err, "no value for missing; pass -var name=value")
+	_, err = vars.expand([]byte("${size_${level}x}"), used)
+	require.EqualError(t, err, "no value for size_domainx; pass -var name=value")
+}
+
 func TestWorkflowVarsDir(t *testing.T) {
 	dir := t.TempDir()
 	for name, ref := range map[string]string{"a.yaml": "${a}", "b.yaml": "${b} ${b}"} {
@@ -283,6 +307,11 @@ func TestVarsSet(t *testing.T) {
 	require.Equal(t, "racks=a=b", vars.String())
 	require.Error(t, vars.Set("racks"))
 	require.Error(t, vars.Set("1racks=8"))
+	require.EqualError(t, vars.Set("topology_nodes=8"), `topology_ vars come from -topology, got "topology_nodes"`)
+
+	// A model sets topology_ vars for every workflow, so those may go unused.
+	vars["topology_nodes"] = "8"
+	require.NoError(t, vars.unused(map[string]bool{"racks": true}))
 }
 
 func TestWorkflowDigest(t *testing.T) {

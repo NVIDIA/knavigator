@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: run-placement
+description: |
+  A gang as large as group 0 of a topology level waits while its free nodes are split over
+  groups 0 and 1, then lands in group 0 once that group has room. The level is domain,
+  subdomain, tier0, tier1 and so on; group_label is the node label the scheduler groups by.
+  job_template is the scheduler's job, which takes job, replicas, gpu, ttl and required.
+  Every node is cordoned first and uncordoned at the end.
+tasks:
+# Registered here because task IDs do not carry over from another workflow file.
+- id: register-gang
+  type: RegisterObj
+  params:
+    template: ${job_template}
+    nameFormat: "{{.job}}"
+    podNameFormat: "{{._NAME_}}-[a-z0-9]+"
+    podCount: "{{.replicas}}"
+- id: hold-all
+  type: UpdateNodes
+  params:
+    selectors:
+    - kwok.x-k8s.io/node: fake
+    state: ${hold}
+- id: free-group-0
+  type: UpdateNodes
+  params:
+    selectors:
+    - topology.knavigator.nvidia.com/${level}: "0"
+    state: ${free}
+- id: hold-one-node-of-group-0
+  type: UpdateNodes
+  params:
+    selectors:
+    - topology.knavigator.nvidia.com/${level}: "0"
+      topology.knavigator.nvidia.com/${level}-node: "0"
+    state: ${hold}
+- id: free-one-node-of-group-1
+  type: UpdateNodes
+  params:
+    selectors:
+    - topology.knavigator.nvidia.com/${level}: "1"
+      topology.knavigator.nvidia.com/${level}-node: "0"
+    state: ${free}
+- id: gang
+  type: SubmitObj
+  params:
+    refTaskId: register-gang
+    params:
+      job: gang-${level}
+      replicas: ${topology_${level}_size}
+      gpu: 4
+      ttl: 10m
+      required: ${group_label}
+- id: wait-split
+  type: Sleep
+  params:
+    timeout: ${pending_window:-30s}
+- id: none-running-while-split
+  type: CheckPod
+  params:
+    refTaskId: gang
+    status: Running
+    count: 0
+- id: free-rest-of-group-0
+  type: UpdateNodes
+  params:
+    selectors:
+    - topology.knavigator.nvidia.com/${level}: "0"
+    state: ${free}
+- id: all-running-in-group-0
+  type: CheckPod
+  params:
+    refTaskId: gang
+    status: Running
+    nodeLabels:
+      topology.knavigator.nvidia.com/${level}: "0"
+    timeout: 3m
+- id: delete-gang
+  type: DeleteObj
+  params:
+    refTaskId: gang
+- id: free-all
+  type: UpdateNodes
+  params:
+    selectors:
+    - kwok.x-k8s.io/node: fake
+    state: ${free}

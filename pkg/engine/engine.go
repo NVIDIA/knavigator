@@ -111,6 +111,12 @@ func (eng *Eng) GetTask(cfg *config.Task) (Runnable, error) {
 	eng.mutex.Lock()
 	defer eng.mutex.Unlock()
 
+	// A list item with nothing in it, such as "- " in YAML, is a nil task. The server does not
+	// validate the workflow, so it reaches here.
+	if cfg == nil {
+		return nil, errors.New("empty task")
+	}
+
 	log.Infof("Creating task %s/%s", cfg.Type, cfg.ID)
 	switch cfg.Type {
 	case TaskRegisterObj:

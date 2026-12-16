@@ -69,7 +69,9 @@ The mixed trace benchmarks replay inference and training on virtual GPU nodes (a
 - [`burst`](mixed/workflows/run-burst.yaml) adds bursts on top of a steady trickle. Inference and part of the training arrive evenly over the day, 40 training jobs land at once at hours 0 and 12, and gangs of 48 and all 64 nodes arrive at fixed hours. Gang sizes do not divide the fleet evenly, and a 64-node gang can only start once every node is free.
 - [`mix-probes`](mixed/workflows/run-mix-probes.yaml) runs the Scheduling Capabilities Suite's gang and priority probes inside a short mix on 16 nodes, so `events.jsonl` shows how they fare under load and not only on an empty cluster. One whole-node job per node arrives 20 seconds before the gangs, so the gangs and the low-priority jobs queue behind them. Each probe job's pods carry the `probe` and `job` labels that `events.jsonl` records. The workflow ends each probe with an [`EndProbe`](../../docs/task_management.md#endprobe), since the gangs can still be queued when the trace ends. The `EndProbe`s run one after the other, each waiting up to 10 minutes for its probe's Jobs, so each window in `probes.json` ends after its jobs finish or when its wait runs out. On Volcano, `events.jsonl` has only the pods, which Volcano creates when it admits a job, so it shows placement but not queue wait. `EndProbe` waits only for `batch/v1` Jobs, so there each one waits the full 10 minutes: the priority window closes about 20 minutes after the trace, and a run takes about 35 minutes. Use Kueue for these probes until `events.jsonl` records Volcano Jobs.
 
-The run scripts replay a trace at 60 times speed, and `mix-probes` in real seconds since the Scheduling Capabilities Suite's grace periods are real seconds, and pass extra flags through to Knavigator. `TRACE=burst` selects the burst trace, and `TRACE=mix-probes` the probes trace. Volcano and Kueue are supported. `-var nodes` sets the number of nodes, and on Kueue `-var gpuQuota` the GPU quota, which should be 8 times `nodes`; `mixed` needs at least 48 nodes and `burst` 64. `mix-probes` has no default and needs `-var nodes=16`, since its mix is sized for 16 nodes. On Kueue, `mix-probes` also needs `-var gpuQuota=128`, and `run-kueue.sh` stops unless it is 8 times `nodes`: with the default quota, Kueue would admit every job, and the jobs would queue at kube-scheduler instead of in Kueue. On Kueue a `mix-probes` run takes about half an hour. `run-kueue.sh` deletes the `team` ClusterQueue before each run, so the new quota applies; a direct `knavigator` run keeps an existing queue's quota, so delete it first. The 64-CPU quota caps Kueue at 640 pods, so this suits fleets of up to 80 nodes.
+The run scripts replay a trace at 60 times speed, and `mix-probes` in real seconds since the Scheduling Capabilities Suite's grace periods are real seconds, and pass extra flags through to Knavigator. `TRACE=burst` selects the burst trace, and `TRACE=mix-probes` the probes trace. Volcano and Kueue are supported. `-var nodes` sets the number of nodes, and on Kueue `-var gpuQuota` the GPU quota, which should be 8 times `nodes`; `mixed` needs at least 48 nodes and `burst` 64. `mix-probes` has no default and needs `-var nodes=16`, since its mix is sized for 16 nodes. On Kueue, `mix-probes` also needs `-var gpuQuota=128`: with the default quota, Kueue would admit every job, and the jobs would queue at kube-scheduler instead of in Kueue. For `mix-probes`, `run-kueue.sh` stops unless `nodes` and `gpuQuota` are whole numbers with no leading zero, `nodes` from 1 to 999999 and `gpuQuota` 8 times `nodes`. On Kueue a `mix-probes` run takes about half an hour. `run-kueue.sh` deletes its queues before each run, so a new quota applies; a direct `knavigator` run keeps existing queues as they are, so delete them first. The 64-CPU quota caps Kueue at 640 pods, so this suits fleets of up to 80 nodes.
+
+`-var inferenceWeight`, `researchWeight` and `tradingWeight` set the `fairShareWeights` of any `mixed` run, 1 unless set, and `deviation_while_waiting` in `-results` scores each account against them. On Kueue, a job of the `inference`, `research` or `trading` account names that account's LocalQueue, and any other job names `team-queue`. Without `QUEUES`, all three LocalQueues feed the one `team` queue. With `QUEUES=account`, each feeds its own ClusterQueue, with the account's weight, and fair sharing is on. These queues hold no quota; their Cohort `mixed` holds all of it, so every admission borrows, and Kueue orders admission by each account's weighted share. As with one queue, a job preempts only jobs of lower priority: inference can preempt training, but training never preempts inference, and `research` and `trading`, both priority 50, do not take GPUs back from each other. `run-kueue.sh` deletes the Cohort before each `QUEUES=account` run too; a direct run keeps it, so delete it first. `QUEUES=account` needs `TRACE=mixed`, since the other traces have classes without an account, and `nodes` and `gpuQuota` that pass the same check as `mix-probes`, 64 and 512 unless set, so the Cohort holds no more GPUs than the fleet; `run-kueue.sh` exits otherwise, and on any `QUEUES` value other than `account`.
 
 #### Example
 
@@ -77,6 +79,7 @@ The run scripts replay a trace at 60 times speed, and `mix-probes` in real secon
 ./scripts/benchmarks/mixed/run-volcano.sh -results ./results-volcano
 TRACE=burst ./scripts/benchmarks/mixed/run-volcano.sh -results ./results-volcano-burst
 TRACE=mix-probes ./scripts/benchmarks/mixed/run-kueue.sh -var nodes=16 -var gpuQuota=128 -results ./results-kueue-probes
+QUEUES=account ./scripts/benchmarks/mixed/run-kueue.sh -var researchWeight=2 -results ./results-kueue-accounts
 ```
 
 ## Scale Trace Benchmark Test
@@ -224,3 +227,21 @@ The run script takes the shape, a results directory, and extra flags for Knaviga
 ```
 
 The shapes are `three-level`, `uneven` and `nvl72`. Each checked job's level comes from a `-var`, named after the job: `t1_required`, `t2_preferred`, `t3_required`, `v1_required`, `v2_preferred`, `n1_required`, `n2_preferred`, and `pending_required` for the job that must wait. An empty value, such as `-var t2_preferred=`, drops that job's topology annotations, so a run can show that its check fails when the scheduler is not asked for topology. The results record `-results.rack-label` as the rack, or the NVLink domain on `nvl72`.
+
+## Topology Model Benchmark Test
+
+The topology-model benchmark checks gang placement on any [topograph model](../../docs/deployment.md#nodes-from-a-topograph-model), so a cluster shape can be tested without writing its nodes by hand. The model can live outside this repository. One workflow serves every level of every model, because it names groups by number.
+
+For a level such as `domain` or `tier0`, [run-placement.yaml](topology-model/workflows/run-placement.yaml) frees every node of group 0 except one, and one node of group 1. It submits a gang as large as group 0 that asks for one group at that level. The free nodes could hold the gang, so a scheduler that ignores topology would split it. The gang must stay pending for `pending_window` (default 30 seconds) with no pod Running. The workflow then frees the last node of group 0, and every pod must run on a node of group 0.
+
+Each scheduler needs a small adapter. It sets `group_label`, the label the scheduler groups by; `hold` and `free`, the node states that keep a node from the gang or give it back; and `job_template`, the gang's job. The Kueue adapter holds a node by cordoning it and asks for the level with `kueue.x-k8s.io/podset-required-topology`. A gang of one node cannot be split, so `run-kueue.sh` stops on a level with one group or with one node in group 0.
+
+### Example
+
+The run script takes the model and the levels to check, `domain` and `tier0` by default. Extra Knavigator flags follow `--`.
+
+```bash
+./scripts/schedulers/kueue.sh
+export KNAVIGATOR_VIRTUAL_NODES_CHART=charts/virtual-nodes
+./scripts/benchmarks/topology-model/run-kueue.sh resources/topology/uneven-two-level.yaml domain subdomain tier0 tier1
+```

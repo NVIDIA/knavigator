@@ -41,6 +41,7 @@ import (
 	log "k8s.io/klog/v2"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
+	"github.com/NVIDIA/knavigator/pkg/topology"
 )
 
 // ConfigureTask prepares the cluster for a workflow: virtual nodes, namespaces, config maps,
@@ -81,10 +82,17 @@ type virtualNode struct {
 	Address string `yaml:"address,omitempty" json:"address,omitempty"`
 	// UpTo limits the chart to the first nodes while the fleet grows in steps.
 	UpTo int `yaml:"-" json:"upTo,omitempty"`
+	// Topology makes one node per host of this topograph model file, instead of count nodes.
+	// Values can use {{ .domain }}, {{ .subdomain }} and {{ .tier0 }} for the nearest switch.
+	Topology string          `yaml:"topology,omitempty" json:"-"`
+	Hosts    []topology.Host `yaml:"-" json:"hosts,omitempty"`
 }
 
 // virtualNodeStep is how many nodes of each type one helm upgrade adds.
 const virtualNodeStep = 128
+
+// managedByLabel marks the PriorityClasses knavigator created, the only ones it replaces.
+const managedByLabel = "app.kubernetes.io/managed-by"
 
 type nodeGPUs struct {
 	Count   int    `yaml:"count" json:"count"`
@@ -195,7 +203,19 @@ func (task *ConfigureTask) validate(params map[string]interface{}) error {
 		}
 	}
 
-	for _, node := range task.Nodes {
+	for i := range task.Nodes {
+		node := &task.Nodes[i]
+		if len(node.Topology) != 0 {
+			if node.Count != 0 || node.Racks != 0 {
+				return fmt.Errorf("%s: node type %s takes its nodes from topology, so it cannot set count or racks", task.ID(), node.Type)
+			}
+			model, err := topology.Load(node.Topology)
+			if err != nil {
+				return fmt.Errorf("%s: %w", task.ID(), err)
+			}
+			node.Hosts = model.Hosts
+			node.Count = len(node.Hosts)
+		}
 		if len(validation.IsDNS1123Subdomain(node.Type)) != 0 {
 			return fmt.Errorf("%s: invalid node type %q: must be a DNS-1123 subdomain", task.ID(), node.Type)
 		}
@@ -345,7 +365,8 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 		case OpCreate:
 			newObj := &schedulingv1.PriorityClass{
 				ObjectMeta: metav1.ObjectMeta{
-					Name: pc.Name,
+					Name:   pc.Name,
+					Labels: map[string]string{managedByLabel: "knavigator"},
 				},
 				Value:            *pc.Value,
 				PreemptionPolicy: pc.PreemptionPolicy,
@@ -358,8 +379,34 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 				if curObj.Value == newObj.Value && samePolicy {
 					log.Infof("PriorityClass %s with value %d already exist", curObj.Name, curObj.Value)
 				} else {
-					log.Infof("Updating PriorityClass %s with value %d", newObj.Name, newObj.Value)
-					_, err = task.client.SchedulingV1().PriorityClasses().Update(ctx, newObj, metav1.UpdateOptions{})
+					// The API server rejects an update of the value or the preemption policy, so
+					// the class is replaced. Pods keep the priority they were admitted with.
+					if curObj.Labels[managedByLabel] != "knavigator" {
+						return fmt.Errorf("%s: PriorityClass %s exists with value %d and was not created by knavigator", task.ID(), pc.Name, curObj.Value)
+					}
+					if curObj.GlobalDefault {
+						return fmt.Errorf("%s: refusing to replace PriorityClass %s: it is the cluster's global default", task.ID(), pc.Name)
+					}
+					newObj.Description = curObj.Description
+					newObj.Labels = curObj.Labels
+					newObj.Annotations = curObj.Annotations
+					if pc.PreemptionPolicy == nil {
+						newObj.PreemptionPolicy = curObj.PreemptionPolicy
+					}
+					log.Infof("Replacing PriorityClass %s with value %d", newObj.Name, newObj.Value)
+					err = task.client.SchedulingV1().PriorityClasses().Delete(ctx, pc.Name, metav1.DeleteOptions{})
+					if err == nil {
+						if _, err = task.client.SchedulingV1().PriorityClasses().Create(ctx, newObj, metav1.CreateOptions{}); err != nil {
+							// Without a class, pods that name it are rejected, so put the old one back, also when
+							// the create failed because ctx ended.
+							rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+							curObj.ResourceVersion, curObj.UID = "", ""
+							if _, rerr := task.client.SchedulingV1().PriorityClasses().Create(rctx, curObj, metav1.CreateOptions{}); rerr != nil {
+								log.Errorf("failed to restore PriorityClass %s: %v", pc.Name, rerr)
+							}
+							rcancel()
+						}
+					}
 				}
 			} else if errors.IsNotFound(err) {
 				log.Infof("Creating PriorityClass %s with value %d", newObj.Name, newObj.Value)
@@ -492,9 +539,13 @@ func (task *ConfigureTask) updateVirtualNodes(ctx context.Context) error {
 	}
 
 	// A local chart lets a run use chart changes that are not released yet.
-	chart := os.Getenv("KNAVIGATOR_VIRTUAL_NODES_CHART")
-	if len(chart) == 0 {
-		chart = "knavigator/virtual-nodes"
+	chart := []string{os.Getenv("KNAVIGATOR_VIRTUAL_NODES_CHART")}
+	if len(chart[0]) == 0 {
+		chart[0] = "knavigator/virtual-nodes"
+		// Older charts ignore hosts and would make plain nodes without the topology labels.
+		if slices.ContainsFunc(task.Nodes, func(n virtualNode) bool { return len(n.Hosts) != 0 }) {
+			chart = append(chart, "--version", ">=0.5.0")
+		}
 
 		// update helm repo
 		args := []string{"repo", "add", "--force-update", "knavigator", "https://nvidia.github.io/knavigator/helm-charts"}
@@ -518,24 +569,41 @@ func (task *ConfigureTask) updateVirtualNodes(ctx context.Context) error {
 			done = done && nodes[i].UpTo == nodes[i].Count
 		}
 
-		nodeExpr, err := nodes2json(nodes)
+		values, err := nodes2json(nodes)
 		if err != nil {
 			return err
 		}
-		if nodeExpr == previous {
+		if values == previous {
 			continue
 		}
-		previous = nodeExpr
+		previous = values
 
-		args := []string{"upgrade", "--install", "virtual-nodes", chart,
-			"--wait", "--set-json", nodeExpr}
-
-		log.V(4).Infof("Updating nodes with %v", append([]string{"helm"}, args...))
-
-		if err = runCommand(ctx, "helm", args); err != nil || done {
+		if err = upgradeVirtualNodes(ctx, chart, []byte(values)); err != nil || done {
 			return err
 		}
 	}
+}
+
+// upgradeVirtualNodes passes the values in a file: the hosts of a large topology would pass the
+// kernel's 128 KiB limit on one argument.
+func upgradeVirtualNodes(ctx context.Context, chart []string, values []byte) error {
+	file, err := os.CreateTemp("", "virtual-nodes-*.json")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(file.Name()) }()
+	if _, err = file.Write(values); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err = file.Close(); err != nil {
+		return err
+	}
+
+	args := append([]string{"upgrade", "--install", "virtual-nodes"}, chart...)
+	args = append(args, "--wait", "--values", file.Name())
+	log.V(4).Infof("Updating nodes with %v: %s", append([]string{"helm"}, args...), values)
+	return runCommand(ctx, "helm", args)
 }
 
 // renderedVirtualNodes returns how many nodes the installed release already has for each entry, so
@@ -562,17 +630,15 @@ func renderedVirtualNodes(ctx context.Context, nodes []virtualNode) []int {
 	return floor
 }
 
+// nodes2json returns the chart values for nodes.
 func nodes2json(nodes []virtualNode) (string, error) {
-	data, err := json.Marshal(nodes)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("nodes=%s", string(data)), nil
+	data, err := json.Marshal(map[string][]virtualNode{"nodes": nodes})
+	return string(data), err
 }
 
 func runCommand(ctx context.Context, exe string, args []string) error {
-	// #nosec G204 G702 -- both callers pass the literal "helm". The workflow sets only the
-	// --set-json value and the chart comes from the environment; argv, no shell.
+	// #nosec G204 G702 -- both callers pass the literal "helm". The workflow sets only the values
+	// file the run writes, and the chart comes from the environment; argv, no shell.
 	command := exec.CommandContext(ctx, exe, args...)
 
 	var stdout, stderr bytes.Buffer
