@@ -35,8 +35,10 @@ import (
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	k8stypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
 	log "k8s.io/klog/v2"
 
@@ -45,7 +47,7 @@ import (
 )
 
 // ConfigureTask prepares the cluster for a workflow: virtual nodes, namespaces, config maps,
-// priority classes and deployment restarts.
+// priority classes, deployment restarts and pod kills.
 type ConfigureTask struct {
 	BaseTask
 	configureTaskParams
@@ -59,6 +61,7 @@ type configureTaskParams struct {
 	ConfigMaps         []configmap          `yaml:"configmaps"`
 	PriorityClasses    []priorityClass      `yaml:"priorityClasses"`
 	DeploymentRestarts []*deploymentRestart `yaml:"deploymentRestarts"`
+	PodKills           []*podKill           `yaml:"podKills"`
 
 	Timeout time.Duration `yaml:"timeout"`
 }
@@ -140,6 +143,12 @@ type deploymentRestart struct {
 	Name      string            `yaml:"name,omitempty"`
 	Namespace string            `yaml:"namespace"`
 	Labels    map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
+}
+
+// podKill stops the pods that have all the labels in the namespace, as a crash would.
+type podKill struct {
+	Namespace string            `yaml:"namespace"`
+	Labels    map[string]string `yaml:"labels"`
 }
 
 func newConfigureTask(client *kubernetes.Clientset, cfg *config.Task) (*ConfigureTask, error) {
@@ -263,6 +272,12 @@ func (task *ConfigureTask) validate(params map[string]interface{}) error {
 		}
 	}
 
+	for _, pk := range task.PodKills {
+		if len(pk.Namespace) == 0 || len(pk.Labels) == 0 {
+			return fmt.Errorf("%s: must provide namespace and labels when killing pods", task.ID())
+		}
+	}
+
 	if task.Timeout == 0 {
 		return fmt.Errorf("%s: missing parameter 'timeout'", task.ID())
 	}
@@ -318,6 +333,12 @@ func (task *ConfigureTask) Exec(ctx context.Context) error {
 
 	for _, dr := range task.DeploymentRestarts {
 		if err = task.restartDeployment(ctx, dr); err != nil {
+			return err
+		}
+	}
+
+	for _, pk := range task.PodKills {
+		if err = task.killPods(ctx, pk); err != nil {
 			return err
 		}
 	}
@@ -531,6 +552,52 @@ func (task *ConfigureTask) restartDeployment(ctx context.Context, dr *deployment
 			return ctx.Err()
 		}
 	}
+}
+
+// killPods deletes the pods and returns once they are gone, so work submitted next cannot reach
+// them. It does not wait for their controller to replace them. Kubernetes gives a pod at least 2
+// seconds to stop, so a grace period of 1 stops it as fast as 0 would. Unlike 0, it keeps the pod
+// in the API until its containers have stopped, so the pod is gone only once it can do no work.
+func (task *ConfigureTask) killPods(ctx context.Context, pk *podKill) error {
+	pClient := task.client.CoreV1().Pods(pk.Namespace)
+	selector := labels.SelectorFromSet(pk.Labels).String()
+
+	list, err := pClient.List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return fmt.Errorf("failed to list pods with labels %s in namespace %s: %w", selector, pk.Namespace, err)
+	}
+	if len(list.Items) == 0 {
+		return fmt.Errorf("no pod with labels %s in namespace %s to kill", selector, pk.Namespace)
+	}
+
+	grace := int64(1)
+	for _, pod := range list.Items {
+		log.Infof("Killing pod %s/%s", pk.Namespace, pod.Name)
+		err = pClient.Delete(ctx, pod.Name, metav1.DeleteOptions{GracePeriodSeconds: &grace})
+		if err != nil && !errors.IsNotFound(err) {
+			return fmt.Errorf("failed to kill pod %s/%s: %w", pk.Namespace, pod.Name, err)
+		}
+	}
+
+	for _, pod := range list.Items {
+		err = wait.PollUntilContextCancel(ctx, time.Second, true, func(ctx context.Context) (bool, error) {
+			p, err := pClient.Get(ctx, pod.Name, metav1.GetOptions{})
+			if errors.IsNotFound(err) {
+				return true, nil
+			}
+			if err != nil {
+				log.V(4).Infof("Waiting for pod %s/%s to stop: %v", pk.Namespace, pod.Name, err)
+				return false, nil
+			}
+			return p.UID != pod.UID, nil
+		})
+		if err != nil {
+			return fmt.Errorf("pod %s/%s did not stop: %w", pk.Namespace, pod.Name, err)
+		}
+		log.Infof("Pod %s/%s stopped", pk.Namespace, pod.Name)
+	}
+
+	return nil
 }
 
 func (task *ConfigureTask) updateVirtualNodes(ctx context.Context) error {
