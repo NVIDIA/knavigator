@@ -159,6 +159,7 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 	}
 
 	submitted := time.Now()
+	var existing [][]bool
 	for n, arr := range objs {
 		for i, obj := range arr {
 			crd := &unstructured.Unstructured{Object: map[string]interface{}{}}
@@ -176,6 +177,13 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 				_, err := task.client.Resource(regObjParams.gvr[i]).Namespace(obj.Metadata.Namespace).Get(ctx, obj.Metadata.Name, metav1.GetOptions{})
 				if err == nil {
 					log.V(4).Infof("Object %s/%s already exist", obj.Kind, obj.Metadata.Name)
+					if existing == nil {
+						existing = make([][]bool, len(objs))
+					}
+					if existing[n] == nil {
+						existing[n] = make([]bool, len(arr))
+					}
+					existing[n][i] = true
 					continue
 				}
 			}
@@ -187,6 +195,8 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 					podRegexp = podRegexp[:n+1]
 				}
 				partial := NewObjInfo(names[:n+1], objs[0][0].Metadata.Namespace, regObjParams.gvr, podCount, podRegexp...)
+				// Objects that canExist found present before the failure still belong to someone else.
+				partial.Existing = existing
 				if setErr := task.accessor.SetObjInfo(task.taskID, partial); setErr != nil {
 					log.Warningf("%s: cannot track the objects created before the failure: %v", task.ID(), setErr)
 				}
@@ -198,6 +208,7 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 
 	info := NewObjInfo(names, objs[0][0].Metadata.Namespace, regObjParams.gvr, podCount, podRegexp...)
 	info.Submitted = submitted
+	info.Existing = existing
 	info.Class, _ = task.Params["class"].(string)
 	info.Trace, _ = task.Params["traceDigest"].(string)
 	// YAML gives a numeric account, such as a project code, as a number.
