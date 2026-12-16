@@ -19,6 +19,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -83,11 +84,17 @@ var (
 	varRef  = regexp.MustCompile(`\$?\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}`)
 )
 
+// TopologyVarPrefix starts the vars that -topology sets from its model. Workflows may ignore them.
+const TopologyVarPrefix = "topology_"
+
 // Set implements flag.Value, so -var name=value can repeat.
 func (v Vars) Set(s string) error {
 	name, value, ok := strings.Cut(s, "=")
 	if !ok || !varName.MatchString(name) {
 		return fmt.Errorf("want name=value, got %q", s)
+	}
+	if strings.HasPrefix(name, TopologyVarPrefix) {
+		return fmt.Errorf("%s vars come from -topology, got %q", TopologyVarPrefix, name)
 	}
 	v[name] = value
 	return nil
@@ -103,38 +110,52 @@ func (v Vars) String() string {
 }
 
 // expand replaces ${name} and ${name:-default} in data before YAML parsing, so values keep
-// their YAML types. It records each var it uses in used.
+// their YAML types. Inner references expand first, so ${size_${level}} picks a var by another
+// var's value. It records each var it uses in used.
 func (v Vars) expand(data []byte, used map[string]bool) ([]byte, error) {
-	var missing []string
-	out := varRef.ReplaceAllFunc(data, func(ref []byte) []byte {
-		if ref[1] == '$' {
-			return ref[1:]
+	// Every $ that must stay as written, from an escaped $${name}, a value or a default, becomes
+	// this marker, so a later pass expands only references written in the workflow.
+	const dollar = "\x00"
+	literal := func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("$"), []byte(dollar)) }
+	for pass := 0; ; pass++ {
+		var missing []string
+		matched := false
+		data = varRef.ReplaceAllFunc(data, func(ref []byte) []byte {
+			matched = true
+			if ref[1] == '$' {
+				return literal(ref[1:])
+			}
+			m := varRef.FindSubmatch(ref)
+			name := string(m[1])
+			if value, ok := v[name]; ok {
+				used[name] = true
+				return literal([]byte(value))
+			}
+			if m[2] != nil {
+				return literal(m[2])
+			}
+			missing = append(missing, name)
+			return ref
+		})
+		if len(missing) != 0 {
+			slices.Sort(missing)
+			missing = slices.Compact(missing)
+			return nil, fmt.Errorf("no value for %s; pass -var name=value", strings.Join(missing, ", "))
 		}
-		m := varRef.FindSubmatch(ref)
-		name := string(m[1])
-		if value, ok := v[name]; ok {
-			used[name] = true
-			return []byte(value)
+		if !matched {
+			return bytes.ReplaceAll(data, []byte(dollar), []byte("$")), nil
 		}
-		if m[2] != nil {
-			return m[2]
+		if pass == 8 {
+			return nil, fmt.Errorf("vars still refer to vars after %d passes", pass+1)
 		}
-		missing = append(missing, name)
-		return ref
-	})
-	if len(missing) != 0 {
-		slices.Sort(missing)
-		missing = slices.Compact(missing)
-		return nil, fmt.Errorf("no value for %s; pass -var name=value", strings.Join(missing, ", "))
 	}
-	return out, nil
 }
 
 // unused returns an error naming vars that no workflow referenced, which catches typos.
 func (v Vars) unused(used map[string]bool) error {
 	var names []string
 	for name := range v {
-		if !used[name] {
+		if !used[name] && !strings.HasPrefix(name, TopologyVarPrefix) {
 			names = append(names, name)
 		}
 	}
@@ -229,6 +250,9 @@ func (c *Workflow) validate() error {
 		return fmt.Errorf("test %s has no tasks", c.Name)
 	}
 	for i, task := range c.Tasks {
+		if task == nil {
+			return fmt.Errorf("empty task for tasks[%d]", i)
+		}
 		if len(task.ID) == 0 {
 			return fmt.Errorf("missing task ID for tasks[%d]", i)
 		}

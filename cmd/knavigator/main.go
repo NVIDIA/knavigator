@@ -26,6 +26,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/signal"
@@ -42,6 +43,7 @@ import (
 	"github.com/NVIDIA/knavigator/pkg/engine"
 	"github.com/NVIDIA/knavigator/pkg/results"
 	"github.com/NVIDIA/knavigator/pkg/server"
+	"github.com/NVIDIA/knavigator/pkg/topology"
 	"github.com/NVIDIA/knavigator/pkg/utils"
 )
 
@@ -49,6 +51,7 @@ type Args struct {
 	kubeCfg      config.KubeConfig
 	workflow     string
 	vars         config.Vars
+	topology     string
 	port         int
 	bind         string
 	cleanupInfo  engine.CleanupInfo
@@ -80,6 +83,7 @@ func mainInternal() error {
 	flag.BoolVar(&args.cleanupInfo.Enabled, "cleanup", false, "delete objects")
 	flag.DurationVar(&args.cleanupInfo.Timeout, "cleanup.timeout", engine.DefaultCleanupTimeout, "time limit for cleanup")
 	flag.StringVar(&args.workflow, "workflow", "", "comma-separated list of workflow config files and dirs (mutually exclusive with the 'port' flag)")
+	flag.StringVar(&args.topology, "topology", "", "topograph model file; sets ${topology_file} and the model's topology_* vars (requires 'workflow')")
 	flag.Var(args.vars, "var", "name=value for ${name} or ${name:-default} in workflow files; repeatable (requires 'workflow')")
 	flag.IntVar(&args.port, "port", 0, "listening port (mutually exclusive with the 'workflow' flag)")
 	flag.StringVar(&args.bind, "bind", "", "listening address, for example 127.0.0.1; empty listens on all interfaces (requires 'port')")
@@ -192,23 +196,16 @@ func mainInternal() error {
 		rec.ReportEvery(ctx, args.results, args.reportEvery, func() []results.Job { return submittedJobs(eng) }, args.speedup)
 	}
 
-	var runErr error
-	for _, workflow := range workflows {
-		log.Infof("Starting workflow %s", workflow.Name)
-		if runErr = runWorkflow(ctx, eng, workflow, rec != nil); runErr != nil {
-			break
-		}
-	}
+	runErr := runWorkflows(ctx, eng, workflows)
 
 	// A stopped open-ended SubmitTrace ends the workflow as intended; later tasks do not run.
 	stopped := errors.Is(runErr, engine.ErrStopped)
 	if stopped {
 		runErr = nil
 	}
-	if rec == nil {
-		return runErr
+	if rec != nil {
+		runErr = writeResults(ctx, eng, rec, &args, runErr, stopped)
 	}
-	runErr = writeResults(ctx, eng, rec, &args, runErr, stopped)
 	// Cleanup waits for the results so running pods are recorded before they are deleted.
 	if err := eng.Reset(context.WithoutCancel(ctx)); runErr == nil {
 		runErr = err
@@ -239,14 +236,15 @@ func writeResults(ctx context.Context, eng *engine.Eng, rec *results.Recorder, a
 	return runErr
 }
 
-// runWorkflow runs a workflow; with deferReset it leaves the engine reset to the caller.
-func runWorkflow(ctx context.Context, eng *engine.Eng, workflow *config.Workflow, deferReset bool) error {
-	if !deferReset {
-		return engine.Run(ctx, eng, workflow)
-	}
-	for _, cfg := range workflow.Tasks {
-		if err := eng.RunTask(ctx, cfg); err != nil {
-			return err
+// runWorkflows runs the tasks of the workflows in order and leaves the engine reset to the caller, so a
+// later workflow can use the types and objects of an earlier one.
+func runWorkflows(ctx context.Context, eng *engine.Eng, workflows []*config.Workflow) error {
+	for _, workflow := range workflows {
+		log.Infof("Starting workflow %s", workflow.Name)
+		for _, cfg := range workflow.Tasks {
+			if err := eng.RunTask(ctx, cfg); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -408,6 +406,23 @@ func validate(args *Args) error {
 
 	if len(args.vars) != 0 && len(args.workflow) == 0 {
 		return fmt.Errorf("'var' requires 'workflow'")
+	}
+
+	if len(args.topology) != 0 {
+		if len(args.workflow) == 0 {
+			return fmt.Errorf("'topology' requires 'workflow'")
+		}
+		// Checked here, so a bad model stops the run before any task.
+		model, err := topology.Load(args.topology)
+		if err != nil {
+			return err
+		}
+		file, err := filepath.Abs(args.topology)
+		if err != nil {
+			return err
+		}
+		maps.Copy(args.vars, model.Vars())
+		args.vars[config.TopologyVarPrefix+"file"] = file
 	}
 
 	// Written as a negation so that NaN, which compares false with everything, is rejected too.
