@@ -14,9 +14,9 @@
 # limitations under the License.
 
 # Sourced by the run-*.sh scripts. run_trace SCHEDULER [knavigator flags...] builds the fleet,
-# configures the scheduler and replays the trace. PRESET=smoke, pressure or pressure-512
+# configures the scheduler and replays the trace. PRESET=smoke, pressure, pressure-512 or mixed-1024
 # loads resources/benchmarks/scale-trace/presets/$PRESET.env; environment variables and -var flags
-# win over it.
+# win over it. TRACE=NAME replays workflows/run-NAME.yaml instead of run-trace.yaml.
 
 # shellcheck source=../common.sh
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../common.sh"
@@ -31,7 +31,7 @@ run_trace() {
   local scheduler=$1 name stock
   shift
   parse_args "$@"
-  local workflows=("$SUITE/workflows/config-nodes.yaml" "$SUITE/workflows/config-$scheduler.yaml" "$SUITE/workflows/run-trace.yaml")
+  local workflows=("$SUITE/workflows/config-nodes.yaml" "$SUITE/workflows/config-$scheduler.yaml" "$SUITE/workflows/run-${TRACE:-trace}.yaml")
   local args=(-speedup "${SPEEDUP:-7}")
   # Knavigator rejects a -var that no workflow uses, so pass only the ones these workflows read.
   # The scheduler's own template wins over an exported BENCHMARK_TEMPLATE.
@@ -57,7 +57,7 @@ run_trace() {
   "${KUBECTL[@]}" delete stages.kwok.x-k8s.io pod-complete --ignore-not-found
 
   "$REPO_HOME/bin/knavigator" "${args[@]}" "${KNAV_ARGS[@]}" \
-    -workflow "$SUITE/workflows/{config-nodes.yaml,config-$scheduler.yaml,run-trace.yaml}"
+    -workflow "$SUITE/workflows/{config-nodes.yaml,config-$scheduler.yaml,run-${TRACE:-trace}.yaml}"
 }
 
 restore_stage() {

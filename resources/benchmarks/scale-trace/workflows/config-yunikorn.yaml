@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: config-yunikorn
+description: one YuniKorn queue without a quota, with priority, FIFO and GPU packing, without preemption
+tasks:
+# The queue has no max resources, so only the fleet limits it. Applications sort by priority,
+# then by submission. Preemption is off for the partition and the queue, like the other
+# schedulers here. YuniKorn's default node sort spreads pods, so pack by GPU as Volcano does.
+- id: configure
+  type: Configure
+  params:
+    configmaps:
+    - name: yunikorn-configs
+      namespace: yunikorn
+      op: create
+      data:
+        queues.yaml: |
+          partitions:
+          - name: default
+            preemption:
+              enabled: false
+            nodesortpolicy:
+              type: binpacking
+              resourceweights:
+                nvidia.com/gpu: 10
+                vcore: 1
+                memory: 1
+            queues:
+            - name: root
+              submitacl: '*'
+              queues:
+              - name: scale-trace
+                submitacl: '*'
+                properties:
+                  application.sort.policy: fifo
+                  application.sort.priority: enabled
+                  preemption.policy: disabled
+    # YuniKorn reloads the queues on its own, but a restart makes sure they apply before the trace.
+    deploymentRestarts:
+    - namespace: yunikorn
+      name: yunikorn-scheduler
+    timeout: 5m

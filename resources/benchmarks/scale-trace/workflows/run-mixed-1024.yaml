@@ -1,0 +1,175 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: run-mixed-1024
+description: replay eight hours of mixed gangs and single-node jobs on 1024 nodes
+tasks:
+# The template is scheduler specific; the trace below is the same for every scheduler.
+- id: job
+  type: RegisterObj
+  params:
+    template: ${BENCHMARK_TEMPLATE}
+    nameFormat: bench-{{.jobId}}
+    # Indexed Job pods are <job>-<index>-<suffix>.
+    podNameFormat: '{{._NAME_}}-[0-9]+-[a-z0-9]+'
+    podCount: '{{.gangSize}}'
+# Eight simulated hours on 1024 nodes (trace digest 6fa018df40b6), at about 1.5 times the fleet
+# in the first hour and about 1 time after. Many short gangs, mid and large gangs and single-node
+# jobs keep it full, and four gangs of 704 or 768 nodes each need most of it drained.
+- id: trace
+  type: SubmitTrace
+  params:
+    refTaskId: job
+    seed: ${BENCHMARK_SEED:-0}
+    timeLimitFactor: 1.2
+    params:
+      namespace: ${BENCHMARK_NAMESPACE:-scale-trace}
+      exclusive: ${BENCHMARK_EXCLUSIVE:-false}
+      cpus: ${BENCHMARK_POD_CPUS:-1}
+      cpuResource: ${BENCHMARK_CPU_RESOURCE:-cpu}
+      memory: ${BENCHMARK_POD_MEMORY:-8Gi}
+      # deviceclass.resource.kubernetes.io/gpu.nvidia.com requests the GPUs through DRA.
+      gpuResource: ${BENCHMARK_GPU_RESOURCE:-nvidia.com/gpu}
+      # More DRA devices for every pod, such as [{class: dranet-rdma, count: 1}].
+      devices: ${BENCHMARK_POD_DEVICES:-[]}
+    classes:
+    # Single-node jobs: 3 in 4 take a whole node and 1 in 4 half of one, median about 5 minutes.
+    - name: inference
+      jobs: 46500
+      arrivalInterval: 0.6194
+      runtime:
+        mu: 5.70
+        sigma: 0.9
+        max: 1800
+      gpus: [8, 8, 8, 4]
+      priorities: [100, 100, 500]
+      accounts:
+      - {name: inference, weight: 1}
+    # Many short multinode jobs: 2 or 4 nodes, about 5 to 30 s.
+    - name: multinode-small
+      jobs: 19200
+      arrivalInterval: 1.5
+      runtime: {mu: 2.506, sigma: 0.45, max: 30}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: [2, 4]
+      gangGpus: 8
+      priorities: [50]
+      accounts:
+        - {name: research, weight: 0.6}
+        - {name: trading, weight: 0.4}
+    # Mid multinode jobs: 8 to 32 nodes, about 5 to 20 minutes.
+    - name: multinode-mid
+      jobs: 300
+      arrivalInterval: 96
+      runtime: {mu: 6.397, sigma: 0.35, max: 1200}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: [8, 16, 32]
+      gangGpus: 8
+      priorities: [50]
+      accounts:
+        - {name: research, weight: 0.6}
+        - {name: trading, weight: 0.4}
+    # Large multinode jobs: 64 or 128 nodes, about 5 to 10 minutes.
+    - name: multinode-large
+      jobs: 131
+      arrivalInterval: 220
+      runtime: {mu: 6.05, sigma: 0.17, max: 600}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: [64, 128]
+      gangGpus: 8
+      priorities: [50]
+      accounts:
+        - {name: research, weight: 0.6}
+        - {name: trading, weight: 0.4}
+    # First hour: each class again at half its rate, so hour 1 runs the same mix at about 1.5x
+    # and leaves a standing backlog for the 1x hours after.
+    - name: multinode-small-hour1
+      jobs: 1600
+      arrivalInterval: 2.25
+      runtime: {mu: 2.506, sigma: 0.45, max: 30}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: [2, 4]
+      gangGpus: 8
+      priorities: [50]
+      accounts:
+        - {name: research, weight: 0.6}
+        - {name: trading, weight: 0.4}
+    - name: multinode-mid-hour1
+      jobs: 25
+      arrivalInterval: 144
+      runtime: {mu: 6.397, sigma: 0.35, max: 1200}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: [8, 16, 32]
+      gangGpus: 8
+      priorities: [50]
+      accounts:
+        - {name: research, weight: 0.6}
+        - {name: trading, weight: 0.4}
+    - name: multinode-large-hour1
+      jobs: 11
+      arrivalInterval: 327
+      runtime: {mu: 6.05, sigma: 0.17, max: 600}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: [64, 128]
+      gangGpus: 8
+      priorities: [50]
+      accounts:
+        - {name: research, weight: 0.6}
+        - {name: trading, weight: 0.4}
+    - name: inference-hour1
+      jobs: 3900
+      arrivalInterval: 0.923
+      runtime:
+        mu: 5.70
+        sigma: 0.9
+        max: 1800
+      gpus: [8, 8, 8, 4]
+      priorities: [100, 100, 500]
+      accounts:
+      - {name: inference, weight: 1}
+    # The whole-fleet gang arrives after the eight hours, so it never runs. It stays so the digest
+    # matches the runs already made. End a run with -results.timeout.
+    - name: fleet
+      jobs: 1
+      start: 99999
+      runtime: {mu: 7.4955, sigma: 0, max: 1800}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: [1024]
+      gangGpus: 8
+      priorities: [1000]
+      accounts:
+      - {name: research, weight: 1}
+    # Four gangs of 704 or 768 nodes, from minute 30 and then every two hours.
+    - name: huge
+      jobs: 4
+      start: 1800
+      regular: true
+      arrivalInterval: 7200
+      runtime: {mu: 6.855, sigma: 0.23, max: 1500}
+      gpus: [8]
+      gangFraction: 1
+      gangSizes: [704, 768]
+      gangGpus: 8
+      priorities: [1000]
+      accounts:
+      - {name: research, weight: 0.5}
+      - {name: trading, weight: 0.5}

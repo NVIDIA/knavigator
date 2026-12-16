@@ -354,7 +354,8 @@ func (r *Recorder) eventList() []Event {
 
 func (r *Recorder) observe(obj interface{}, deleted bool) {
 	pod, ok := obj.(*corev1.Pod)
-	if !ok || pod.CreationTimestamp.Time.Before(r.start) {
+	// YuniKorn gang placeholders hold GPUs but run no work; counting them inflates GPU hours.
+	if !ok || pod.CreationTimestamp.Time.Before(r.start) || isPlaceholder(pod) {
 		return
 	}
 	gpus := podGPUs(pod)
@@ -755,4 +756,10 @@ func writeTimeline(path string, pods []Pod) error {
 		return err
 	}
 	return f.Close()
+}
+
+// YuniKorn 1.5+ marks placeholders with the internal key; older releases use the public one.
+func isPlaceholder(pod *corev1.Pod) bool {
+	return pod.Annotations["internal.yunikorn.apache.org/placeholder"] == "true" ||
+		pod.Annotations["yunikorn.apache.org/placeholder"] == "true"
 }
