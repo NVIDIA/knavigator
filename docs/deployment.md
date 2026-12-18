@@ -44,6 +44,11 @@ For convenience, we have included them in [scripts/install_kwok.sh](../scripts/i
 ./scripts/install_kwok.sh
 ```
 
+To remove KWOK and its virtual nodes after a run, use [scripts/uninstall_kwok.sh](../scripts/uninstall_kwok.sh).
+```bash
+./scripts/uninstall_kwok.sh
+```
+
 ## Setting up virtual nodes
 
 Virtual nodes are configured by setting the following node attributes: `type`, `count`, `topology`, `annotations`, `labels`, `resources`, `conditions`, `taints`, `resourceSlices`, `gpus`, `cpus`, `racks`, and `address`. The `type` attribute is mandatory, and so is `count` unless `topology` gives the nodes (see [Nodes from a topograph model](#nodes-from-a-topograph-model)). The rest are optional.
