@@ -462,7 +462,24 @@ func TestFinishReturnsTheEventLogError(t *testing.T) {
 	require.FileExists(t, filepath.Join(dir, "results.json"))
 	require.FileExists(t, filepath.Join(dir, "manifest.json"))
 	log.Flush()
-	require.Contains(t, logs.String(), "Results: cannot write events.jsonl")
+	require.Regexp(t, `(?m)^E.*"Results: cannot finish events\.jsonl" err=(<\n\t|")cannot write events\.jsonl: `, logs.String())
+}
+
+// Abort logs a failed flush of events.jsonl as an error, with the error from close.
+func TestAbortLogsTheEventLogError(t *testing.T) {
+	logs := captureLog(t)
+	rec, client, _ := startEventLog(t)
+	defer rec.halt()
+	// Closing the file underneath makes the flush fail.
+	require.NoError(t, rec.eventLog.file.Close())
+	_, err := client.CoreV1().Pods("scs-gang").Create(context.Background(), suitePod(), metav1.CreateOptions{})
+	require.NoError(t, err)
+	waitEvents(t, rec, 1)
+
+	rec.Abort()
+
+	log.Flush()
+	require.Regexp(t, `(?m)^E.*"Results: cannot finish events\.jsonl" err=(<\n\t|")cannot write events\.jsonl: `, logs.String())
 }
 
 // close flushes once; a second close and later writes do nothing.

@@ -124,7 +124,7 @@ func Compare(dirs, baseline []string) (map[string]Spread, error) {
 		return nil, fmt.Errorf("the runs replayed trace %s and the baseline %s, so they cannot be compared",
 			slices.Collect(maps.Keys(r.traces))[0], slices.Collect(maps.Keys(b.traces))[0])
 	case (len(r.traces) == 0) != (len(b.traces) == 0):
-		log.Warningf("Aggregate: only one side reports a trace_digest, so the traces were not compared")
+		log.InfoS("Aggregate: only one side reports a trace_digest, so the traces were not compared")
 	}
 	warnMixedTraces(r.traces, r.untraced, len(dirs), "runs")
 	warnMixedTraces(b.traces, b.untraced, len(baseline), "baseline runs")
@@ -193,11 +193,12 @@ func warnMixedTraces(traces map[string]bool, untraced, runs int, side string) {
 				each[d] = true
 			}
 		}
-		log.Warningf("Aggregate: the %s replayed %d different traces (%s), so the spread includes the difference between them",
-			side, len(each), strings.Join(slices.Sorted(maps.Keys(each)), ", "))
+		log.InfoS("Aggregate: runs on one side replayed different traces, so the spread includes the difference between them",
+			"side", side, "traces", len(each), "digests", slices.Sorted(maps.Keys(each)))
 	}
 	if untraced > 0 && len(traces) > 0 {
-		log.Warningf("Aggregate: no trace_digest in %d of %d %s, so the spread may include the difference between traces", untraced, runs, side)
+		log.InfoS("Aggregate: some runs have no trace_digest, so the spread may include the difference between traces",
+			"side", side, "untraced", untraced, "runs", runs)
 	}
 }
 

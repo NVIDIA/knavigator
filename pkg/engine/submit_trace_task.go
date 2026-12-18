@@ -656,10 +656,10 @@ func (task *SubmitTraceTask) Exec(ctx context.Context) error {
 	// An open-ended trace has no fixed job list to fingerprint.
 	digest := ""
 	if continuous {
-		log.Infof("%s: submitting jobs at %gx speed until stopped", task.ID(), task.Speedup)
+		log.InfoS("Submitting trace until stopped", "taskID", task.ID(), "speedup", task.Speedup)
 	} else {
 		digest = traceDigest(jobs)
-		log.Infof("%s: submitting %d jobs of trace %s at %gx speed", task.ID(), len(jobs), digest, task.Speedup)
+		log.InfoS("Submitting trace", "taskID", task.ID(), "jobs", len(jobs), "digest", digest, "speedup", task.Speedup)
 	}
 
 	subCtx, cancel := context.WithCancel(ctx)
@@ -700,7 +700,7 @@ func (task *SubmitTraceTask) Exec(ctx context.Context) error {
 			}
 		}(job.ID, params)
 		if (i+1)%100 == 0 {
-			log.Infof("%s: dispatched %d jobs", task.ID(), i+1)
+			log.InfoS("Dispatched trace jobs", "taskID", task.ID(), "dispatched", i+1)
 		}
 	}
 	wg.Wait()

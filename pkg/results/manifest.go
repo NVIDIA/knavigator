@@ -169,7 +169,7 @@ func (r *Recorder) manifest(ctx context.Context, dir string, nodes []corev1.Node
 	}
 	tools := map[string]string{}
 	if v, err := r.client.Discovery().ServerVersionWithContext(ctx); err != nil {
-		log.Warningf("Results: cannot read the Kubernetes version for manifest.json: %v", err)
+		log.ErrorS(err, "Results: cannot read the Kubernetes version for manifest.json")
 	} else {
 		tools["kubernetes"] = v.GitVersion
 	}
@@ -181,7 +181,8 @@ func (r *Recorder) manifest(ctx context.Context, dir string, nodes []corev1.Node
 	}
 	missed := r.watch.count()
 	if missed > 0 {
-		log.Warningf("Results: the pod, event or Job watch failed or relisted %d times during the run, so the recorder may have missed changes; manifest.json records it as watch_errors", missed)
+		log.InfoS("Results: the pod, event or Job watch failed or relisted during the run, so the recorder may have missed changes; manifest.json records it as watch_errors",
+			"watchErrors", missed)
 	}
 	profile := r.info.Profile
 	if profile == "" {
