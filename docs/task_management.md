@@ -162,3 +162,30 @@ Put `EndProbe` after the last wait of the probe and before each task that delete
 A probe Job line takes its job from the name of the Job. For probe jobs in a `SubmitTrace`, give each probe job its own class and name the probe objects after the class with `nameFormat`. Then the Job name and the `job` label of its pods are the same. One `nameFormat` names the objects of all classes of the template. If other classes have more than one job, use a Go template condition on `.class` that gives each probe object its class and each other object a number, such as `job{{._ENUM_}}`.
 
 The mixed benchmark's templates set the `probe` and `job` labels for the classes that its `probes` parameter lists, as in [`run-mix-probes.yaml`](../resources/benchmarks/mixed/workflows/run-mix-probes.yaml); the other templates in this repository do not set the Suite labels. For a probe, use a template that sets the `probe` and `job` labels, and `tenant` when the probe compares tenants, on the Job and on its pod template. See [Event Log](metrics.md#event-log).
+
+## CheckPod
+
+`CheckPod` verifies the pods of a previous `SubmitObj` task, named by `refTaskId`. `status` is the expected pod phase and `nodeLabels` the labels every running pod's node must carry. Without `timeout` the task checks the pods once; with it, the task waits until every pod matches, and fails at the timeout.
+
+`count` expects exactly that many pods in `status` and ignores the rest; it needs `status` and checks once, so it takes no `timeout`. See [Conformance](conformance.md).
+
+`nodeLabelDomains` limits the pods to at most `max` distinct values of the node label `key`, so `max: 1` means all pods run in one domain, such as one rack. It works alone or with `status` and `nodeLabels`; with `nodeLabels` it also needs `status`, such as `Running`, since `nodeLabels` checks only running pods and a pod counts for `nodeLabelDomains` as soon as it is bound. `key` must be set and `max` must be at least 1. When the pods' nodes take more values, the task fails with the count and the values, quoted, in sorted order:
+
+```text
+CheckPod/check: pods on 3 distinct values of cloud.provider.com/topology-rack, at most 1 allowed: ["rack1" "rack2" "rack5"]
+```
+
+- A pod counts once it has a node, whatever its phase, unless `status` also asks for one. Without `timeout`, a pod with no node fails the task (`pod 'job-1' has no node, so nodeLabelDomains cannot place it`); with `timeout`, the task waits for the pod to get a node, and the spread is judged over all the pods once every one is accounted for. The watch judges each pod as it was when first counted: a pod deleted after it was counted stays counted, and its replacement counts as one more pod, so the watch can finish before every live pod is placed. Check a set of pods that no eviction touches during the watch.
+- A node without the label fails the task (`node 'n5' of pod 'job-1' has no label 'cloud.provider.com/topology-rack'`). It is neither counted as one more value nor skipped. A label with an empty value is a value, shown as `""`.
+
+```yaml
+- id: check
+  type: CheckPod
+  params:
+    refTaskId: job
+    status: Running
+    nodeLabelDomains:
+      key: cloud.provider.com/topology-rack
+      max: 1
+    timeout: 2m
+```

@@ -35,6 +35,8 @@ A run is only evidence if the cluster under it stayed healthy, so `-results` als
 
 `scheduling_throughput` is pods placed per second, computed like `SchedulingThroughput` in Kubernetes [scheduler_perf](https://github.com/kubernetes/kubernetes/tree/master/test/integration/scheduler_perf). Placements are counted in one-second windows from the first placement to the last. The first window is skipped, and a run of empty windows takes the rate of the next busy window, one sample each. It gives `count` (samples), `mean`, `p50`, `p90`, `p95` and `p99`, with percentile p the sample at rank ceil(count * p / 100), and all 0 when no window was sampled. It is pushed as `knavigator_scheduling_throughput{stat="p50"}` and so on. It is in real pods per second and does not change with `-speedup`, since the scheduler runs in real time. On KWOK, pods are created by kube-controller-manager under its API rate limit (20 QPS by default), which bounds this number. It is not comparable to scheduler_perf, which runs the scheduler in process with no such limit.
 
+`placement_span_sec` is the time from the first pod placed to the last, and `last_placement_sec` is the time from the start of the run (the first pod created or job submitted) to the last pod placed. Both count every placement, including a replacement placed after an eviction, and read 0 when no pod was placed. In a run where the scheduler was paused while the jobs were submitted, `placement_span_sec` starts at the first placement after the scheduler resumed, so it measures how fast the scheduler placed the backlog, while `last_placement_sec` also includes the submission and the time the scheduler stayed paused, along with any restart it needed to resume. Both follow `-speedup`.
+
 ### Event Log
 
 `events.jsonl` follows the event log format of the Scheduling Capabilities Suite, schema 1 (`pkg/eventlog`), so the Suite's tools can read a Knavigator run. Knavigator creates the file when the run starts, and closes it before it writes the other files. To record Jobs, Knavigator watches Jobs in all namespaces, so `-results` needs permission to list and watch Jobs, as it does for Pods and Events. The `cluster-admin` role in [rbac.yml](examples/knavigator/rbac.yml) has it. Without it, the run waits at the start until it is stopped.
@@ -125,7 +127,7 @@ curl -X DELETE http://localhost:9091/metrics/job/knavigator/run/baseline
 
 `resources/dashboards/GPU-occupancy.json` averages cluster occupancy over the time range as GPUs requested divided by GPUs in the cluster, so nodes that came and went during the range count for the time they existed. It also reports two GPU-hour totals over the time range shown. Wasted GPU-hours counts GPUs that sat idle while pods were waiting for GPUs: at each moment, the smaller of the idle GPUs and the GPUs requested by waiting pods. Idle GPU-hours counts GPUs that no pod requested, whether or not work was waiting. Both come from `node_resource_requests` and kube-state-metrics, so they work without `-results.pushgateway`.
 
-With `-cleanup`, Knavigator deletes the submitted objects once after the results are written, not at the end of each workflow.
+With `-cleanup`, Knavigator deletes the submitted objects once after the results are written, not at the end of each workflow. It keeps an object that a `SubmitObj` task with `canExist` found already present, since the run did not create it.
 
 Pod timestamps have one second resolution, so each wait carries about a second of error.
 
