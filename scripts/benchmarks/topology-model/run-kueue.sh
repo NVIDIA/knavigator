@@ -18,8 +18,6 @@
 # tier0. The model can live outside the repository. Kueue holds a node by its cordon.
 set -e
 
-REPO_HOME=$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")
-
 usage() {
   echo "usage: $0 <model.yaml> [level...] [-- knavigator flags...]" >&2
   echo "levels default to: domain tier0" >&2
@@ -34,8 +32,10 @@ while [ $# -gt 0 ] && [ "$1" != "--" ]; do LEVELS+=("$1"); shift; done
 [ "$1" = "--" ] && shift
 [ ${#LEVELS[@]} -ne 0 ] || LEVELS=(domain tier0)
 
-# The workflows name their templates relative to the repository root.
-cd "$REPO_HOME"
+# shellcheck source=../common.sh
+source "$(dirname "$(readlink -f "$0")")/../common.sh"
+parse_args "$@"
+set -- "${KNAV_ARGS[@]}"
 SHAPES="$REPO_HOME/resources/benchmarks/topology-shapes/workflows"
 WORKFLOWS="$REPO_HOME/resources/benchmarks/topology-model/workflows"
 
@@ -63,17 +63,17 @@ for level in "${LEVELS[@]}"; do
   esac
   echo "== $level ($label)"
   # The check needs a second group and two nodes in group 0, or a gang that ignores topology
-  # passes too. kubectl uses the current context, as knavigator does without -kubeconfig.
+  # passes too.
   index=topology.knavigator.nvidia.com/$level
-  if [ "$(kubectl get nodes -l "$index=0" -o name | wc -l)" -lt 2 ] ||
-    [ "$(kubectl get nodes -l "$index=1" -o name | wc -l)" -lt 1 ]; then
+  if [ "$("${KUBECTL[@]}" get nodes -l "$index=0" -o name | wc -l)" -lt 2 ] ||
+    [ "$("${KUBECTL[@]}" get nodes -l "$index=1" -o name | wc -l)" -lt 1 ]; then
     echo "level $level needs two groups and two nodes in group 0" >&2
     exit 1
   fi
   # Each level needs its own Kueue Topology. Without -results, -cleanup would delete the queues
   # after config-kueue.yaml, so the script removes them itself.
-  kubectl delete -n default localqueue topology-shapes --ignore-not-found
-  kubectl delete clusterqueue,resourceflavor,topology topology-shapes --ignore-not-found
+  "${KUBECTL[@]}" delete -n default localqueue topology-shapes --ignore-not-found
+  "${KUBECTL[@]}" delete clusterqueue,resourceflavor,topology topology-shapes --ignore-not-found
   "$REPO_HOME/bin/knavigator" -topology "$MODEL" \
     -var "level=$level" -var "group_label=$label" \
     -var "job_template=resources/benchmarks/topology-shapes/templates/kueue/job.yaml" \
