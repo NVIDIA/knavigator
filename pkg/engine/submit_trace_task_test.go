@@ -505,6 +505,10 @@ func TestValidateLoadErrors(t *testing.T) {
 			c.AccountSet.Count = 2
 			c.AccountSet.Distribution.Type, c.AccountSet.Distribution.Stddev = "gaussian", 0.01
 		},
+		"accounts without weights": func(c *traceClass) { c.Accounts = []weightedValue{{Name: "a"}, {Name: "b"}} },
+		"negative account weight": func(c *traceClass) {
+			c.Accounts = []weightedValue{{Name: "a", Weight: 1}, {Name: "b", Weight: -0.5}}
+		},
 	} {
 		c := shapedClass(100)
 		edit(&c)
