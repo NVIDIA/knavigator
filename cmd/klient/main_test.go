@@ -198,6 +198,14 @@ func TestMainInternal(t *testing.T) {
 			wantNames: []string{"first", "second"},
 		},
 		{
+			// An unquoted {0,1}.yaml reaches klient as two arguments.
+			name: "rejects a second file outside -workflow",
+			args: func(addr, dir string) []string {
+				return []string{"-address", addr, "-workflow", filepath.Join(dir, "0.yaml"), filepath.Join(dir, "1.yaml")}
+			},
+			wantErr: "unexpected argument",
+		},
+		{
 			name:      "stops at the first failing workflow",
 			status:    http.StatusInternalServerError,
 			args:      func(addr, dir string) []string { return []string{"-address", addr, "-workflow", dir} },
@@ -216,7 +224,7 @@ func TestMainInternal(t *testing.T) {
 			if tc.wantErr == "" {
 				require.NoError(t, err)
 			} else {
-				require.EqualError(t, err, tc.wantErr)
+				require.ErrorContains(t, err, tc.wantErr)
 			}
 
 			var names []string
