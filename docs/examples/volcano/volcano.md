@@ -14,7 +14,7 @@ helm repo update
 helm install volcano volcano-sh/volcano -n volcano-system --create-namespace
 ```
 
-Optionally, create a priority class:
+Create the priority class the workflow uses:
 ```shell
 kubectl create priorityclass normal-priority --value=100000
 ```
