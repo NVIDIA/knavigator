@@ -108,6 +108,11 @@ func mainInternal() error {
 
 	log.InitFlags(nil)
 	flag.Parse()
+	// A shell expands an unquoted list or glob of files into separate arguments. Parsing stops at the
+	// second one, so it and every flag after it would be dropped without a word.
+	if flag.NArg() != 0 {
+		return fmt.Errorf("unexpected argument %q; quote a list of files, as in -workflow 'dir/{a,b}.yaml'", flag.Arg(0))
+	}
 
 	if len(args.aggregate) != 0 {
 		return aggregate(os.Stdout, args.aggregate, args.baseline)
