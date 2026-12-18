@@ -33,6 +33,11 @@ spec:
       operator: 'In'
       values:
       - 'True'
+    # A DaemonSet pod that completes is replaced at once, so it would loop for the whole run.
+    - key: '.metadata.ownerReferences.[].kind'
+      operator: 'NotIn'
+      values:
+      - 'DaemonSet'
   weight: 1
   weightFrom:
     expressionFrom: '.metadata.annotations["pod-complete.stage.kwok.x-k8s.io/weight"]'
