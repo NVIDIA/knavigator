@@ -42,9 +42,9 @@ type GangSize struct {
 	GPUHours float64 `json:"gpu_hours"`
 }
 
-// byGangSize counts jobs by pod count. placed maps job name to the earliest placement per pod name.
-// Pods still running at end count until end.
-func byGangSize(pods []Pod, jobs []Job, placed map[string]map[string]time.Time, end time.Time) []GangSize {
+// byGangSize counts jobs by pod count. started maps each started job to when it first held all its
+// pods. Pods still running at end count until end.
+func byGangSize(pods []Pod, jobs []Job, started map[string]time.Time, end time.Time) []GangSize {
 	byJob := map[string][]Pod{}
 	for _, p := range pods {
 		byJob[p.Job] = append(byJob[p.Job], p)
@@ -70,15 +70,16 @@ func byGangSize(pods []Pod, jobs []Job, placed map[string]map[string]time.Time, 
 				g.GPUHours += p.GPUs * fin.Sub(p.Scheduled).Hours()
 			}
 		}
+		start, ok := started[j.Name]
 		switch {
-		case len(placed[j.Name]) < j.Pods:
+		case !ok:
 			g.Waiting++
 		case succeeded(byJob[j.Name]) >= j.Pods:
 			g.Complete++
-			waits[j.Pods] = append(waits[j.Pods], startWait(placed[j.Name], j))
+			waits[j.Pods] = append(waits[j.Pods], startWait(start, j))
 		default:
 			g.Running++
-			waits[j.Pods] = append(waits[j.Pods], startWait(placed[j.Name], j))
+			waits[j.Pods] = append(waits[j.Pods], startWait(start, j))
 		}
 	}
 
@@ -91,15 +92,10 @@ func byGangSize(pods []Pod, jobs []Job, placed map[string]map[string]time.Time, 
 	return out
 }
 
-// startWait is the time from submission until the job's last pod was placed.
-func startWait(placed map[string]time.Time, j Job) float64 {
-	ts := make([]time.Time, 0, len(placed))
-	for _, t := range placed {
-		ts = append(ts, t)
-	}
-	sort.Slice(ts, func(a, b int) bool { return ts[a].Before(ts[b]) })
+// startWait is the time from submission until the job started.
+func startWait(start time.Time, j Job) float64 {
 	// Pod timestamps have one second resolution, so a fast placement can read as before submission.
-	return math.Max(0, ts[j.Pods-1].Sub(j.Submitted).Seconds())
+	return math.Max(0, start.Sub(j.Submitted).Seconds())
 }
 
 // succeeded counts the pods of a job that finished successfully. A pod that was evicted, or that
