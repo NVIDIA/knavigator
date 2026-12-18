@@ -106,23 +106,29 @@ func bindingGapGPUHours(pods []Pod, jobs []Job, end time.Time) float64 {
 	return gpuSeconds / 3600
 }
 
-// gangAssemblySec is, for each gang that was ever complete, the time from its first bind until
-// all its pods are bound. A pod lost before that keeps the gang open until its replacement binds.
-func gangAssemblySec(pods []Pod, jobs []Job) []float64 {
+// gangSpanSec reads the spans in which a job holds fewer pods than it asks for. assembly is, for
+// each gang that was ever complete, the time from its first bind until all its pods are bound; a
+// pod lost before that keeps the gang open until its replacement binds. recovery is, for each time
+// a job that had all its pods bound lost one, the time until all were bound again; pods lost
+// together count once, and a job that has not recovered is left out.
+func gangSpanSec(pods []Pod, jobs []Job) (assembly, recovery []float64) {
 	byJob := map[string][]Pod{}
 	for _, p := range pods {
 		byJob[p.Job] = append(byJob[p.Job], p)
 	}
-	var out []float64
 	for _, j := range jobs {
-		if j.Pods <= 1 {
-			continue
-		}
-		if short := shortSpans(byJob[j.Name], j.Pods); len(short) > 0 && !short[0].to.IsZero() {
-			out = append(out, short[0].to.Sub(short[0].from).Seconds())
+		short := shortSpans(byJob[j.Name], j.Pods)
+		for i, s := range short {
+			switch {
+			case s.to.IsZero():
+			case i > 0:
+				recovery = append(recovery, s.to.Sub(s.from).Seconds())
+			case j.Pods > 1:
+				assembly = append(assembly, s.to.Sub(s.from).Seconds())
+			}
 		}
 	}
-	return out
+	return assembly, recovery
 }
 
 // span is a stretch of time; a zero end leaves it open.
@@ -142,7 +148,9 @@ func shortSpans(pods []Pod, want int) []span {
 		}
 		changes = append(changes, change{p.Scheduled, 1})
 		if p.Phase == phaseDeleted && !p.Finished.IsZero() {
-			changes = append(changes, change{p.Finished, -1})
+			// Binds have the one-second resolution of the PodScheduled condition, so a loss is cut to the
+			// same second. Otherwise a replacement bound later in that second would read as bound first.
+			changes = append(changes, change{p.Finished.Truncate(time.Second), -1})
 		}
 	}
 	if len(changes) == 0 {
