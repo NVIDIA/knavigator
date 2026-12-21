@@ -532,6 +532,22 @@ func TestCheckPodNodeLabelDomains(t *testing.T) {
 			errWatch: "CheckPod/check: pod 'job-1' was scheduled on node 'n3' without label 'cloud.provider.com/topology-rack=rack1'",
 		},
 		{
+			// Without status, nodeLabelDomains counts a pod once it is on a node, and
+			// nodeLabels checks that pod too, so a Pending pod on a node without the
+			// label fails. Checking running pods only would let job-1 pass unchecked.
+			name: "nodeLabels without status checks a placed Pending pod",
+			params: map[string]interface{}{
+				"nodeLabels":       map[string]string{rackLabel: "rack1"},
+				"nodeLabelDomains": maxRacks(2),
+			},
+			pods: []*v1.Pod{
+				domainPod("job-0", "n1", v1.PodRunning),
+				domainPod("job-1", "n3", v1.PodPending),
+			},
+			errCheck: "CheckPod/check: pod 'job-1' was scheduled on node 'n3' without label 'cloud.provider.com/topology-rack=rack1'",
+			errWatch: "CheckPod/check: pod 'job-1' was scheduled on node 'n3' without label 'cloud.provider.com/topology-rack=rack1'",
+		},
+		{
 			// Without nodeLabelDomains, pods with no node are checked on status
 			// alone, as before the parameter existed.
 			name:   "status Pending without nodeLabelDomains passes pods with no node",
