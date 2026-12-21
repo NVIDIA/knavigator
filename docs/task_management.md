@@ -169,7 +169,7 @@ The mixed benchmark's templates set the `probe` and `job` labels for the classes
 
 `count` expects exactly that many pods in `status` and ignores the rest; it needs `status` and checks once, so it takes no `timeout`. See [Conformance](conformance.md).
 
-`nodeLabelDomains` limits the pods to at most `max` distinct values of the node label `key`, so `max: 1` means all pods run in one domain, such as one rack. It works alone or with `status` and `nodeLabels`. `key` must be set and `max` must be at least 1. When the pods' nodes take more values, the task fails with the count and the values, quoted, in sorted order:
+`nodeLabelDomains` limits the pods to at most `max` distinct values of the node label `key`, so `max: 1` means all pods run in one domain, such as one rack. It works alone or with `status`, `nodeLabels` and `count`; the pods that `count` ignores stay out of the domain set. `key` must be set and `max` must be at least 1. When the pods' nodes take more values, the task fails with the count and the values, quoted, in sorted order:
 
 ```text
 CheckPod/check: pods on 3 distinct values of cloud.provider.com/topology-rack, at most 1 allowed: ["rack1" "rack2" "rack5"]
