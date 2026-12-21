@@ -596,6 +596,36 @@ func TestCheckPodNodeLabelDomains(t *testing.T) {
 	}
 }
 
+// TestCheckPodNodeLabelDomainsLeavesOutPodsCountSkips pins how count and
+// nodeLabelDomains combine: a pod that count skips for its status is not placed
+// either, so job-2, Pending on a second rack, does not break max 1. count takes
+// no timeout, so only the one-pass check applies.
+func TestCheckPodNodeLabelDomainsLeavesOutPodsCountSkips(t *testing.T) {
+	params := func(count int) map[string]interface{} {
+		return map[string]interface{}{
+			"status":           "Running",
+			"count":            count,
+			"nodeLabelDomains": map[string]interface{}{"key": rackLabel, "max": 1},
+		}
+	}
+
+	task, _ := newDomainCheck(t, params(2), []*v1.Pod{
+		domainPod("job-0", "n1", v1.PodRunning),
+		domainPod("job-1", "n2", v1.PodRunning),
+		domainPod("job-2", "n3", v1.PodPending),
+	})
+	require.NoError(t, task.Exec(context.Background()))
+
+	// A pod that count does count is placed: running on rack2, job-2 breaks max 1.
+	task, _ = newDomainCheck(t, params(3), []*v1.Pod{
+		domainPod("job-0", "n1", v1.PodRunning),
+		domainPod("job-1", "n2", v1.PodRunning),
+		domainPod("job-2", "n3", v1.PodRunning),
+	})
+	require.EqualError(t, task.Exec(context.Background()),
+		`CheckPod/check: pods on 2 distinct values of cloud.provider.com/topology-rack, at most 1 allowed: ["rack1" "rack2"]`)
+}
+
 // TestCheckPodNodeLabelDomainsWatchJudgesAllPods starts the watch while one pod
 // is Pending with no node, then runs it in a second rack: the spread is judged
 // once every pod is accounted for, over all of them, so the late pod turns the
