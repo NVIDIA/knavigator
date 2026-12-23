@@ -20,6 +20,7 @@ package results
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -80,6 +81,22 @@ func TestObserveEventCountsOnlyRunOccurrences(t *testing.T) {
 	require.Empty(t, r.eventList())
 	r.observeEvent(series(6, start.Add(time.Minute)))
 	require.Equal(t, 2, preemptionEvents(r.eventList()))
+}
+
+func TestObserveEventKeepsPreemptionsPastTheCap(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	r := &Recorder{start: start, events: map[types.UID]*Event{}, eventsBefore: map[types.UID]int32{}}
+	event := func(uid, kind, reason string) *corev1.Event {
+		return &corev1.Event{ObjectMeta: metav1.ObjectMeta{UID: types.UID(uid)}, Type: kind, Reason: reason,
+			LastTimestamp: metav1.NewTime(start.Add(time.Minute))}
+	}
+	for i := range maxEvents + 1 {
+		r.observeEvent(event(strconv.Itoa(i), corev1.EventTypeWarning, "FailedScheduling"))
+	}
+	require.Len(t, r.eventList(), maxEvents)
+
+	r.observeEvent(event("victim", corev1.EventTypeNormal, "Preempted"))
+	require.Equal(t, 1, preemptionEvents(r.eventList()), "a full event list must not hide a preemption")
 }
 
 func TestWriteEventsSorted(t *testing.T) {
