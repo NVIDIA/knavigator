@@ -111,6 +111,8 @@ type ObjInfo struct {
 	Names     []string
 	Namespace string
 	GVR       []schema.GroupVersionResource
+	// Existing names the objects that were already in the cluster, which cleanup keeps
+	Existing  map[schema.GroupVersionResource][]string
 	PodCount  int
 	PodRegexp []string
 	Submitted time.Time
