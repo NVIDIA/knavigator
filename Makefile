@@ -18,6 +18,8 @@ DOCKER_BIN ?= docker
 TARGETS := knavigator klient node-resource-exporter
 CMD_DIR := ./cmd
 OUTPUT_DIR := ./bin
+# The image gets its own Linux binaries, so bin/ keeps the host's.
+IMAGE_BIN_DIR := ./out/bin
 
 IMAGE_REPO ?=ghcr.io/nvidia/knavigator
 GIT_REF =$(shell git rev-parse --abbrev-ref HEAD | tr / -)
@@ -92,8 +94,9 @@ coverage: test
 	go tool cover -func=coverage.out
 
 .PHONY: image-build
-image-build: build
-	$(DOCKER_BIN) build -t $(IMAGE_REPO):$(IMAGE_TAG) -f ./Dockerfile .
+image-build:
+	GOOS=linux $(MAKE) build OUTPUT_DIR=$(IMAGE_BIN_DIR)
+	$(DOCKER_BIN) build --build-arg BIN_DIR=$(IMAGE_BIN_DIR) -t $(IMAGE_REPO):$(IMAGE_TAG) -f ./Dockerfile .
 
 .PHONY: image-push
 image-push: image-build
