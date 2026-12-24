@@ -182,6 +182,10 @@ func (p *Pusher) setSummary(s Summary) {
 	}
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
+	// Drop the previous summary, so a value that turned null or a row that is gone is not pushed again.
+	for _, vec := range p.vecs {
+		vec.Reset()
+	}
 	for _, sm := range samples(tree) {
 		vec, ok := p.vecs[sm.name]
 		if !ok {
