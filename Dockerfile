@@ -22,5 +22,6 @@ RUN apt-get update && apt-get -y install --no-install-recommends ca-certificates
 
 WORKDIR /knavigator
 
-COPY bin/* /usr/local/bin/
+ARG BIN_DIR=bin
+COPY ${BIN_DIR}/* /usr/local/bin/
 COPY resources /knavigator/resources
