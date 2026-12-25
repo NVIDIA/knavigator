@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: conformance-over-quota-k8s
+description: a job over its GPU quota does not run, and an event says a quota or queue holds it, with the default scheduler
+tasks:
+- id: register-quota
+  type: RegisterObj
+  params:
+    template: "quota.yaml"
+    nameFormat: "gpu-limit"
+- id: register-job
+  type: RegisterObj
+  params:
+    template: "../../templates/k8s/job.yml"
+    nameFormat: "job{{._ENUM_}}"
+    podNameFormat: "^{{._NAME_}}-[a-z0-9]+$"
+    podCount: "{{.parallelism}}"
+- id: configure
+  type: Configure
+  params:
+    namespaces:
+    - name: conformance
+      op: create
+    nodes:
+    - type: dgxa100.80g
+      count: 2
+      labels:
+        nvidia.com/gpu.count: "8"
+    timeout: 1m
+- id: quota
+  type: SubmitObj
+  params:
+    refTaskId: register-quota
+    params:
+      namespace: conformance
+      gpu: 4
+- id: job
+  type: SubmitObj
+  params:
+    refTaskId: register-job
+    params:
+      namespace: conformance
+      parallelism: 1
+      completions: 1
+      backoffLimit: 0
+      completionMode: NonIndexed
+      image: ubuntu
+      cpu: 100m
+      memory: 250M
+      gpu: 6
+      ttl: 10m
+- id: reason
+  type: CheckEvent
+  params:
+    refTaskId: job
+    message: '\b(quota|queue)\b'
+    timeout: 1m
+- id: none-running
+  type: CheckPod
+  params:
+    refTaskId: job
+    status: Running
+    count: 0
