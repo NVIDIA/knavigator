@@ -27,6 +27,7 @@ helm repo add --force-update yunikorn https://apache.github.io/yunikorn-release
 
 helm upgrade --install yunikorn yunikorn/yunikorn -n yunikorn --create-namespace \
   --version=$YUNIKORN_VERSION --wait \
-  --set-json 'affinity={"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"type","operator":"NotIn","values":["kwok"]}]}]}}}'
+  --set-json 'affinity={"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"type","operator":"NotIn","values":["kwok"]}]}]}}}' \
+  --set-json 'admissionController.affinity={"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"type","operator":"NotIn","values":["kwok"]}]}]}}}'
 
 kubectl -n yunikorn wait --for=condition=ready pod -l app=yunikorn --timeout=600s
