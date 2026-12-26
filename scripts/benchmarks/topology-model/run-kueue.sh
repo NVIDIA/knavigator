@@ -54,10 +54,12 @@ done
 "$REPO_HOME/bin/knavigator" -topology "$MODEL" "${node_flags[@]}" -workflow "$WORKFLOWS/config-nodes.yaml"
 
 for level in "${LEVELS[@]}"; do
-  # Kueue groups by the label topograph sets for the level.
+  # Kueue groups by the label topograph sets for the level. Sub-domain names need only be unique
+  # within their domain, so Kueue's Topology has the domain above them.
+  parent=
   case "$level" in
     domain) label=accelerator.topograph.run/domain ;;
-    subdomain) label=accelerator.topograph.run/sub-domain ;;
+    subdomain) label=accelerator.topograph.run/sub-domain parent=accelerator.topograph.run/domain, ;;
     tier[0-9]*) label=fabric.topograph.run/tier-${level#tier} ;;
     *) usage ;;
   esac
@@ -77,7 +79,7 @@ for level in "${LEVELS[@]}"; do
   "$REPO_HOME/bin/knavigator" -topology "$MODEL" \
     -var "level=$level" -var "group_label=$label" \
     -var "job_template=resources/benchmarks/topology-shapes/templates/kueue/job.yaml" \
-    -var "levels=$label,kubernetes.io/hostname" \
+    -var "levels=$parent$label,kubernetes.io/hostname" \
     -var "hold={spec: {unschedulable: true}}" -var "free={spec: {unschedulable: false}}" "$@" \
     -workflow "$SHAPES/config-kueue.yaml,$WORKFLOWS/run-placement.yaml"
 done
