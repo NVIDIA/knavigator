@@ -74,7 +74,7 @@ PRESET=smoke ./scripts/benchmarks/scale-trace/run-volcano.sh -results ./results-
 
 ### 4096 nodes
 
-For a dedicated host or CI. Building the fleet takes about 70 minutes, since nodes are added 128 at a time. The trace then runs for 75 to 115 minutes of wall time at the default 7 times speed. Deleting the 39009 pods afterwards takes another 15 to 30 minutes. A second run on the same fleet skips the build; adding no nodes takes a few minutes. The job names repeat, so delete the last run's Jobs first: `kubectl -n scale-trace delete jobs --all`.
+For a dedicated host or CI. Building the fleet takes about 70 minutes, since nodes are added 128 at a time. The trace then runs for 75 to 115 minutes of wall time at the default 7 times speed. Deleting the 39009 pods afterwards takes another 15 to 30 minutes. A second run on the same fleet skips the build; adding no nodes takes a few minutes. The job names repeat, so delete the last run's jobs first: `kubectl -n scale-trace delete jobs --all`, or `kubectl -n scale-trace delete vcjob --all` after a Volcano run.
 
 Kueue's controller runs out of memory at its default 512Mi limit partway through the trace, so raise it first:
 
