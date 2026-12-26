@@ -18,8 +18,11 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,6 +33,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
+	log "k8s.io/klog/v2"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
 	"github.com/NVIDIA/knavigator/pkg/eventlog"
@@ -271,6 +275,41 @@ func TestEndProbeTimeout(t *testing.T) {
 	}
 }
 
+// When the timeout passes, EndProbe logs one structured line: an error with the List error when no
+// List succeeded, an info line otherwise.
+func TestEndProbeTimeoutLogs(t *testing.T) {
+	shortSettle(t, time.Millisecond)
+	shortPoll(t)
+	forbidden := fake.NewSimpleClientset()
+	forbidden.PrependReactor("list", "jobs", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("jobs is forbidden")
+	})
+	for name, tc := range map[string]struct {
+		client *fake.Clientset
+		line   string
+	}{
+		"a Job that does not finish": {
+			client: fake.NewSimpleClientset(probeJob("gang-a", "gang", "")),
+			line:   `(?m)^I.*"Probe Jobs did not finish" taskID="[^"]+" capability="gang" timeout="50ms"$`,
+		},
+		"Jobs cannot be listed": {
+			client: forbidden,
+			line:   `(?m)^E.*"Probe Jobs did not finish: cannot list Jobs" err="jobs is forbidden" taskID="[^"]+" capability="gang" timeout="50ms"$`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLog(t)
+			eng, err := New(nil, nil, false)
+			require.NoError(t, err)
+			task := timedEndProbe(t, tc.client, eng, "50ms")
+
+			require.NoError(t, task.Exec(context.Background()))
+			log.Flush()
+			require.Regexp(t, tc.line, logs.String())
+		})
+	}
+}
+
 // A run stopped while EndProbe waits for the Jobs records no probe.
 func TestEndProbeStoppedWhileWaiting(t *testing.T) {
 	shortPoll(t)
@@ -282,4 +321,36 @@ func TestEndProbeStoppedWhileWaiting(t *testing.T) {
 	defer cancel()
 	require.ErrorIs(t, task.Exec(ctx), context.DeadlineExceeded)
 	require.Empty(t, eng.Probes())
+}
+
+// syncBuffer is a bytes.Buffer that klog and the test can use at the same time.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// captureLog sends klog output to a buffer until the test ends.
+func captureLog(t *testing.T) *syncBuffer {
+	t.Helper()
+	out := &syncBuffer{}
+	log.LogToStderr(false)
+	log.SetOutput(out)
+	t.Cleanup(func() {
+		log.Flush()
+		log.SetOutput(os.Stderr)
+		log.LogToStderr(true)
+	})
+	return out
 }

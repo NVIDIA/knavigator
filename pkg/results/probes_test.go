@@ -28,6 +28,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/client-go/kubernetes/fake"
+	log "k8s.io/klog/v2"
 )
 
 // suiteProbe copies the Scheduling Capabilities Suite's verdict.Probe (pkg/verdict/evaluate.go at
@@ -127,4 +128,18 @@ func TestAbortWritesProbes(t *testing.T) {
 	require.True(t, end.Equal(got[0].WindowEnd))
 	require.FileExists(t, filepath.Join(dir, "events.jsonl"))
 	require.NoFileExists(t, filepath.Join(dir, "manifest.json"))
+}
+
+// When Abort cannot write probes.json, it logs that error on its own line, apart from events.jsonl.
+func TestAbortLogsTheProbesError(t *testing.T) {
+	logs := captureLog(t)
+	rec, _, dir := startEventLog(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "probes.json", "block"), 0o750))
+
+	rec.Abort()
+
+	log.Flush()
+	require.Regexp(t, `(?m)^E.*"Results: cannot finish probes\.json" err=(<\n\t|")cannot write probes\.json: `, logs.String())
+	require.NotContains(t, logs.String(), "cannot finish events.jsonl")
+	require.FileExists(t, filepath.Join(dir, "events.jsonl"))
 }

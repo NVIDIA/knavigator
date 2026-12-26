@@ -25,7 +25,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -242,8 +244,8 @@ func TestAllowLeftoversSubtractsTheirGPUs(t *testing.T) {
 	require.Equal(t, 6.0, s.GPUCapacity, "8 GPUs minus the 2 the leftover pod holds")
 	// 3 GPUs busy for the whole hour-long run, out of 6.
 	require.Equal(t, 0.5, s.GPUUtilization)
-	require.Contains(t, logs.String(), "Results: 1 GPU pods are still active from before the run: default/leftover-0; "+
-		"counting the 2 GPUs of those bound to a node as busy for the whole run\n")
+	require.Contains(t, logs.String(), `"Results: GPU pods from before the run are still active; counting the GPUs of those bound to a node as busy for the whole run" `+
+		`pods=1 names=["default/leftover-0"] gpus=2`+"\n")
 	require.NotContains(t, logs.String(), "GPU capacity is")
 }
 
@@ -259,15 +261,15 @@ func TestAllowLeftoversSkipsUnboundPods(t *testing.T) {
 	}{
 		// A pod not yet bound to a node holds no GPUs, whatever it requests: 3 of 8 GPUs for the run.
 		{"pending 6", []*corev1.Pod{leftoverPod("team", "queued-0", corev1.PodPending, "6", "")},
-			"0", 8, 0.375, "1 GPU pods are still active from before the run: team/queued-0; counting the 0 GPUs"},
+			"0", 8, 0.375, `pods=1 names=["team/queued-0"] gpus=0`},
 		{"pending 8", []*corev1.Pod{leftoverPod("team", "queued-0", corev1.PodPending, "8", "")},
-			"0", 8, 0.375, "1 GPU pods are still active from before the run: team/queued-0; counting the 0 GPUs"},
+			"0", 8, 0.375, `pods=1 names=["team/queued-0"] gpus=0`},
 		{"pending 16", []*corev1.Pod{leftoverPod("team", "queued-0", corev1.PodPending, "16", "")},
-			"0", 8, 0.375, "1 GPU pods are still active from before the run: team/queued-0; counting the 0 GPUs"},
+			"0", 8, 0.375, `pods=1 names=["team/queued-0"] gpus=0`},
 		{"bound 2 and pending 8", []*corev1.Pod{
 			leftoverPod("default", "leftover-0", corev1.PodRunning, "2", "n1"),
 			leftoverPod("team", "queued-0", corev1.PodPending, "8", ""),
-		}, "2", 6, 0.5, "2 GPU pods are still active from before the run: default/leftover-0, team/queued-0; counting the 2 GPUs"},
+		}, "2", 6, 0.5, `pods=2 names=["default/leftover-0","team/queued-0"] gpus=2`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			logs := captureLog(t)
@@ -282,7 +284,8 @@ func TestAllowLeftoversSkipsUnboundPods(t *testing.T) {
 			require.Equal(t, tc.capacity, s.GPUCapacity)
 			require.Equal(t, tc.utilization, s.GPUUtilization)
 			// Every unfinished pod is named, bound or not.
-			require.Contains(t, logs.String(), "Results: "+tc.warning+" of those bound to a node as busy for the whole run\n")
+			require.Contains(t, logs.String(), `"Results: GPU pods from before the run are still active; counting the GPUs of those bound to a node as busy for the whole run" `+
+				tc.warning+"\n")
 		})
 	}
 }
@@ -298,8 +301,8 @@ func TestAllowLeftoversWarnsWhenNoCapacityIsLeft(t *testing.T) {
 	require.NoError(t, rec.Finish(context.Background(), dir, time.Minute, nil, 1, 0, DefaultBSLDFloor))
 
 	require.Equal(t, 0.0, readSummary(t, dir).GPUCapacity)
-	require.Contains(t, logs.String(), "Results: GPU capacity is 0 after subtracting the 8 GPUs that pods from before the run hold; "+
-		"gpu_utilization and idle_waiting_gpu_hours read 0\n")
+	require.Contains(t, logs.String(), `"Results: GPU capacity is 0 or less after subtracting the GPUs that pods from before the run hold; `+
+		`gpu_utilization and idle_waiting_gpu_hours read 0" capacity=0 heldGPUs=8`+"\n")
 }
 
 func TestAllowLeftoversWithNoneRecordsZero(t *testing.T) {
@@ -511,8 +514,8 @@ func TestAllowLeftoversWarnsWithTheGPUsSubtracted(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, rec.Finish(context.Background(), dir, time.Minute, nil, 1, 0, DefaultBSLDFloor))
 	require.Equal(t, 0.0, readSummary(t, dir).GPUCapacity)
-	require.Contains(t, logs.String(), "Results: GPU capacity is 0 after subtracting the 8 GPUs that pods from before the run hold; "+
-		"gpu_utilization and idle_waiting_gpu_hours read 0\n")
+	require.Contains(t, logs.String(), `"Results: GPU capacity is 0 or less after subtracting the GPUs that pods from before the run hold; `+
+		`gpu_utilization and idle_waiting_gpu_hours read 0" capacity=0 heldGPUs=8`+"\n")
 }
 
 func TestAllowLeftoversPushesPerNodeFragmentation(t *testing.T) {
@@ -705,13 +708,13 @@ func TestFinishOmitsUnmeasuredClockOffset(t *testing.T) {
 	}{
 		{"create fails", func(k8stesting.Action) (bool, runtime.Object, error) {
 			return true, nil, fmt.Errorf("forbidden")
-		}, "cannot measure the API server clock: forbidden"},
+		}, `"Results: cannot measure the API server clock" err="forbidden"`},
 		// The fake API server leaves CreationTimestamp unset; a zero time is not a measurement.
 		{"no creation timestamp", func(a k8stesting.Action) (bool, runtime.Object, error) {
 			cm := a.(k8stesting.CreateAction).GetObject().(*corev1.ConfigMap)
 			cm.Name = cm.GenerateName + "x"
 			return false, nil, nil
-		}, "ConfigMap knavigator-clock-x has no creation timestamp"},
+		}, `the ConfigMap has no creation timestamp" name="knavigator-clock-x"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := fake.NewSimpleClientset()
@@ -804,6 +807,7 @@ func measured(offset, latency float64) *clockReading {
 }
 
 func TestSkew(t *testing.T) {
+	const skew = `"Results: the API server clock is off from the host's; reading run times on its clock" offsetSec=`
 	for _, tc := range []struct {
 		name  string
 		clock *clockReading
@@ -813,12 +817,11 @@ func TestSkew(t *testing.T) {
 		{name: "not measured"},
 		{name: "agrees to the second", clock: between(-0.6, 0.4)},
 		{name: "just under the tolerance ahead", clock: between(1.999, 2.999)},
-		{name: "at the tolerance ahead", clock: between(2, 3), want: 2.5, log: "the API server clock is 2.0s ahead of the host"},
+		{name: "at the tolerance ahead", clock: between(2, 3), want: 2.5, log: skew + "2\n"},
 		{name: "just under the tolerance behind", clock: between(-2.999, -1.999)},
-		{name: "at the tolerance behind", clock: between(-3, -2), want: -2.5,
-			log: "the API server clock is 3.0s behind the host; reading run times on its clock"},
+		{name: "at the tolerance behind", clock: between(-3, -2), want: -2.5, log: skew + "-3\n"},
 		{name: "a slow request", clock: between(-0.9, 3.1)},
-		{name: "after the host slept", clock: between(-977.6, -976.6), want: -977.1, log: "is 977.6s behind the host"},
+		{name: "after the host slept", clock: between(-977.6, -976.6), want: -977.1, log: skew + "-977.6\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			buf := captureLog(t)
@@ -924,8 +927,13 @@ func TestFinishReadsRunTimesOnTheAPIServerClock(t *testing.T) {
 	log.Flush()
 	var offset float64
 	require.NoError(t, json.Unmarshal(readHarness(t, dir)["clock_offset_start_s"], &offset))
-	require.Contains(t, buf.String(), fmt.Sprintf("the API server clock is %.1fs behind the host; reading run times on its clock", -offset),
-		"the warning and results.json give the same offset")
+	logged := regexp.MustCompile(`API server clock is off from the host's; reading run times on its clock" offsetSec=(\S+)\n`).
+		FindStringSubmatch(buf.String())
+	require.Len(t, logged, 2, "the clock warning is logged")
+	loggedOffset, err := strconv.ParseFloat(logged[1], 64)
+	require.NoError(t, err)
+	require.Less(t, offset, 0.0, "the API server clock is behind")
+	require.Equal(t, offset, loggedOffset, "the warning and results.json give the same offset")
 }
 
 func TestStartTakesTheAPIServerStamp(t *testing.T) {

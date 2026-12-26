@@ -154,7 +154,8 @@ func TestFinishReportsWatchErrors(t *testing.T) {
 	readJSON(t, filepath.Join(dir, "manifest.json"), &m)
 	require.Equal(t, 1, m.Profiles[UnknownProfile].WatchErrors)
 	log.Flush()
-	require.Contains(t, buf.String(), "the pod, event or Job watch failed or relisted 1 times")
+	require.Contains(t, buf.String(), `"Results: the pod, event or Job watch failed or relisted during the run, so the recorder may have missed changes; `+
+		`manifest.json records it as watch_errors" watchErrors=1`)
 }
 
 // A server that serves watch-list relists with a watch that asks for the initial events again. The

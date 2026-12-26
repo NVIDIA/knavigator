@@ -245,7 +245,7 @@ func writeResults(ctx context.Context, eng *engine.Eng, rec *results.Recorder, a
 // later workflow can use the types and objects of an earlier one.
 func runWorkflows(ctx context.Context, eng *engine.Eng, workflows []*config.Workflow) error {
 	for _, workflow := range workflows {
-		log.Infof("Starting workflow %s", workflow.Name)
+		log.InfoS("Starting workflow", "name", workflow.Name)
 		for _, cfg := range workflow.Tasks {
 			if err := eng.RunTask(ctx, cfg); err != nil {
 				return err

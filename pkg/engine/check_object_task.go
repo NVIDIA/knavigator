@@ -100,12 +100,12 @@ func (task *CheckObjTask) Exec(ctx context.Context) error {
 	_, err = informer.AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc: func(obj interface{}) {
 			resource := obj.(*unstructured.Unstructured)
-			log.V(4).Infof("Informer added %s %s", info.GVR[task.Index].Resource, resource.GetName())
+			log.V(4).InfoS("Informer added object", "resource", info.GVR[task.Index].Resource, "name", resource.GetName())
 			task.checkStateAsync(ctx, resource.GetName(), info, nameMap, signal)
 		},
 		UpdateFunc: func(_, obj interface{}) {
 			resource := obj.(*unstructured.Unstructured)
-			log.V(4).Infof("Informer updated %s %s", info.GVR[task.Index].Resource, resource.GetName())
+			log.V(4).InfoS("Informer updated object", "resource", info.GVR[task.Index].Resource, "name", resource.GetName())
 			task.checkStateAsync(ctx, resource.GetName(), info, nameMap, signal)
 		},
 	})
@@ -118,13 +118,13 @@ func (task *CheckObjTask) Exec(ctx context.Context) error {
 
 	// check the objects synchronously, then use informer
 	if err = task.checkStates(ctx, info, nameMap); err != nil {
-		log.V(4).Infof("Wait for completion with informers")
+		log.V(4).InfoS("Wait for completion with informers")
 		select {
 		case <-ctx.Done():
-			log.Errorf("Validation failed for %s %v, err: %v", info.GVR[task.Index].Resource, nameMap.Keys(), err)
+			log.ErrorS(err, "Validation failed", "resource", info.GVR[task.Index].Resource, "names", nameMap.Keys())
 			err = ctx.Err()
 		case <-done:
-			log.Infof("Validation passed for %s", info.GVR[task.Index].Resource)
+			log.InfoS("Validation passed", "resource", info.GVR[task.Index].Resource)
 			err = nil
 		}
 	}
@@ -144,7 +144,7 @@ func (task *CheckObjTask) checkStates(ctx context.Context, info *ObjInfo, nameMa
 		return fmt.Errorf("%s: failed to validate %s %v", task.ID(), info.GVR[task.Index].Resource, nameMap.Keys())
 	}
 
-	log.Infof("Validation passed for %s", info.GVR[task.Index].Resource)
+	log.InfoS("Validation passed", "resource", info.GVR[task.Index].Resource)
 	return nil
 }
 
