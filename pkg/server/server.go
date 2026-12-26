@@ -49,14 +49,22 @@ type Server struct {
 
 // WorkflowHandler runs the YAML workflow in the body of each POST request.
 type WorkflowHandler struct {
-	eng *engine.Eng
+	eng engine.Engine
+	// slot runs one workflow at a time: the runs share eng, and the Reset that ends one run
+	// clears the registered types and objects of the others. A channel, unlike a mutex, lets
+	// a waiting request give up when its client goes away.
+	slot chan struct{}
+}
+
+func newWorkflowHandler(eng engine.Engine) *WorkflowHandler {
+	return &WorkflowHandler{eng: eng, slot: make(chan struct{}, 1)}
 }
 
 // New returns a Server that listens on bind and port and runs posted workflows with eng.
 // An empty bind listens on all interfaces.
 func New(eng *engine.Eng, bind string, port int) *Server {
 	mux := http.NewServeMux()
-	mux.Handle("/workflow", &WorkflowHandler{eng: eng})
+	mux.Handle("/workflow", newWorkflowHandler(eng))
 
 	return &Server{
 		s: &http.Server{
@@ -116,10 +124,27 @@ func (h *WorkflowHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err = engine.Run(r.Context(), h.eng, &workflow); err != nil {
+	if err = h.run(r.Context(), &workflow); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	w.WriteHeader(http.StatusOK)
+}
+
+// run holds the slot until the workflow ends, even when a task panics, so a later request can still run.
+// A request canceled before it gets the slot runs nothing: engine.Run would still start its tasks,
+// and some, such as RegisterObj, ignore the context.
+func (h *WorkflowHandler) run(ctx context.Context, workflow *config.Workflow) error {
+	select {
+	case h.slot <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-h.slot }()
+	// select picks either case when both are ready.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return engine.Run(ctx, h.eng, workflow)
 }
