@@ -46,6 +46,9 @@ type Pod struct {
 	Created   time.Time
 	Scheduled time.Time
 	Finished  time.Time
+	// placedSeen is when the recorder first saw the pod on a node, on the same watch that dates a
+	// deleted pod's Finished.
+	placedSeen time.Time
 }
 
 // Job is one object submitted by a SubmitObj task.

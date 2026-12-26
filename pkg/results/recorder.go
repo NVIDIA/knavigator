@@ -384,6 +384,7 @@ func (r *Recorder) observe(obj interface{}, deleted bool) {
 		p.Node = pod.Spec.NodeName
 		if p.Scheduled.IsZero() {
 			p.Scheduled = scheduledTime(pod, now)
+			p.placedSeen = now
 		}
 	}
 	if p.Finished.IsZero() {

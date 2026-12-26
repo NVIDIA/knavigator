@@ -56,9 +56,16 @@ func overbooking(pods []Pod, nodes map[string]float64, end time.Time) Overbookin
 		if fin.IsZero() {
 			fin = end
 		}
+		// A deleted pod's Finished is when the watch showed it gone, which can be later than the
+		// API server's Scheduled of the pod placed after it. The watch shows the removal before that
+		// placement, so the later of Scheduled and placedSeen starts the pod.
+		start := p.Scheduled
+		if p.placedSeen.After(start) {
+			start = p.placedSeen
+		}
 		// Scheduled has one second resolution but Finished can be finer, so align both to the second
 		// to keep a handover from reading as an overlap.
-		start, fin := p.Scheduled.Truncate(time.Second), fin.Truncate(time.Second)
+		start, fin = start.Truncate(time.Second), fin.Truncate(time.Second)
 		if fin.After(start) {
 			byNode[p.Node] = append(byNode[p.Node], change{start, p.GPUs}, change{fin, -p.GPUs})
 		}
