@@ -239,6 +239,26 @@ func TestObserveFailedVictimIsEvicted(t *testing.T) {
 	require.Equal(t, 1, Summarize(r.snapshot(), jobs, 8, time.Now().Add(2*time.Hour), Options{}).PodsFailed)
 }
 
+func TestObserveLaggedDeletionIsAHandover(t *testing.T) {
+	r := &Recorder{pods: map[types.UID]*Pod{}, events: map[types.UID]*Event{}}
+	placed := func(name string, at time.Time) *corev1.Pod {
+		pod := gpuPod(name)
+		pod.Spec.NodeName = "n1"
+		pod.Status.Phase = corev1.PodRunning
+		pod.Status.Conditions = []corev1.PodCondition{
+			{Type: corev1.PodScheduled, Status: corev1.ConditionTrue, LastTransitionTime: metav1.NewTime(at)}}
+		return pod
+	}
+	victim := placed("a-0", time.Now().Add(-time.Hour))
+	r.observe(victim, false)
+	r.observe(victim, true)
+	// The API server placed the next pod once the victim was gone, but the watch shows both late.
+	r.observe(placed("b-0", time.Now().Add(-2*time.Second)), false)
+
+	s := Summarize(r.snapshot(), nil, 8, time.Now().Add(time.Hour), Options{NodeGPUs: map[string]float64{"n1": 8}})
+	require.Zero(t, s.OverbookedNodes)
+}
+
 func TestPodGPUsCountsDRARequests(t *testing.T) {
 	pod := gpuPod("p-0")
 	pod.Spec.Containers = append(pod.Spec.Containers, corev1.Container{Name: "dra", Resources: corev1.ResourceRequirements{
