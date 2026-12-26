@@ -33,6 +33,11 @@ import (
 // phaseDeleted marks a pod that was deleted, preempted or evicted before it finished.
 const phaseDeleted = "Deleted"
 
+// lostAttempt reports whether the pod was evicted or failed, so its job runs a replacement for it.
+func lostAttempt(p Pod) bool {
+	return p.Phase == phaseDeleted || p.Phase == string(corev1.PodFailed)
+}
+
 // Pod is the lifecycle of one pod. Zero times mean the event never happened.
 type Pod struct {
 	Namespace string
@@ -152,8 +157,7 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	s := Summary{Pods: len(pods), Jobs: len(jobs), GPUCapacity: gpuCapacity}
 	var first, last time.Time
 	var podWaits []float64
-	// Earliest placement per pod name, so a replacement attempt cannot fill another worker's slot.
-	scheduled := map[string]map[string]time.Time{}
+	placed := map[string][]Pod{}
 	evicted := map[string]bool{}
 	evictedPods := map[string]int{}
 	byPriority := map[int]*PriorityEvictions{}
@@ -190,12 +194,7 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 			priorityJobs[p.Priority][p.Job] = true
 		}
 		podWaits = append(podWaits, p.Scheduled.Sub(p.Created).Seconds())
-		if scheduled[p.Job] == nil {
-			scheduled[p.Job] = map[string]time.Time{}
-		}
-		if t, ok := scheduled[p.Job][p.Name]; !ok || p.Scheduled.Before(t) {
-			scheduled[p.Job][p.Name] = p.Scheduled
-		}
+		placed[p.Job] = append(placed[p.Job], p)
 	}
 
 	delete(evicted, "") // pods that belong to no submitted job
@@ -210,23 +209,21 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	sort.Slice(s.EvictionsByPriority, func(a, b int) bool { return s.EvictionsByPriority[a].Priority < s.EvictionsByPriority[b].Priority })
 	var jobWaits []float64
 	waitOf := map[string]float64{}
+	started := map[string]time.Time{}
 	for _, j := range jobs {
 		first = earliest(first, j.Submitted)
 		if j.Pods == 0 {
 			continue
 		}
-		if len(scheduled[j.Name]) < j.Pods {
+		// A job starts when it first holds all its pods at once, so a gang waits for its slowest member
+		// and a replacement pod does not count as another one.
+		short := shortSpans(placed[j.Name], j.Pods)
+		if len(short) == 0 || short[0].to.IsZero() {
 			continue
 		}
-		ts := make([]time.Time, 0, len(scheduled[j.Name]))
-		for _, t := range scheduled[j.Name] {
-			ts = append(ts, t)
-		}
-		// A job starts when its last required pod is placed, so a gang waits for its slowest member.
-		sort.Slice(ts, func(a, b int) bool { return ts[a].Before(ts[b]) })
+		started[j.Name] = short[0].to
 		s.JobsStarted++
-		// Pod timestamps have one second resolution, so a fast placement can read as before submission.
-		waitOf[j.Name] = math.Max(0, ts[j.Pods-1].Sub(j.Submitted).Seconds())
+		waitOf[j.Name] = startWait(short[0].to, j)
 		jobWaits = append(jobWaits, waitOf[j.Name])
 	}
 
@@ -256,12 +253,12 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 	s.JobWaitSec = stats(jobWaits)
 	s.GangAssemblySec = stats(gangAssemblySec(pods, jobs))
 	s.SchedulingThroughput = schedulingThroughput(pods)
-	s.JobsByGangSize = byGangSize(pods, jobs, scheduled, end)
+	s.JobsByGangSize = byGangSize(pods, jobs, started, end)
 	s.WaitByClass = byClass(jobs, waitOf, opt.Speedup)
 	s.ShareByAccount = byAccount(pods, jobs, end)
 	s.ShareShortfallMax, s.ShareJain = accountFairness(s.ShareByAccount, pods, jobs, end)
 	s.TraceDigest = traceDigests(jobs)
-	s.Sizes = sizeMetrics(pods, jobs, scheduled, end, opt)
+	s.Sizes = sizeMetrics(pods, jobs, started, end, opt)
 	s.Overbooking = overbooking(pods, opt.NodeGPUs, end)
 	return s
 }
