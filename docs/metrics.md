@@ -189,11 +189,11 @@ Use a speedup to compare configurations quickly. Run at `-speedup 1` before draw
 
 ### Repeated Runs
 
-One run is one sample. Kueue's mean wait, for example, can move by 10% between identical runs, so a gap of that size between two schedulers says nothing on its own. Repeat each configuration, ideally on a fresh cluster each time, and summarize the runs with `-aggregate`:
+One run is one sample. Kueue's mean wait, for example, can move by 10% between identical runs, so a gap of that size between two schedulers says nothing on its own. Repeat each configuration, ideally on a fresh cluster each time, and summarize the runs with `-aggregate`. `-cleanup` deletes each run's objects, so the next run can create them again:
 
 ```bash
 for i in 1 2 3 4 5; do
-  ./bin/knavigator -speedup 60 -results ./out/volcano-$i -workflow ...
+  ./bin/knavigator -speedup 60 -results ./out/volcano-$i -cleanup -workflow ...
 done
 ./bin/knavigator -aggregate './out/volcano-*' > volcano.json
 ```
