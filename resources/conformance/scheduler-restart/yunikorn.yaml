@@ -31,21 +31,36 @@ tasks:
       op: create
     nodes:
     - type: dgxa100.80g
-      count: 2
+      count: 1
       labels:
         nvidia.com/gpu.count: "8"
-        conformance/node: restart
+        conformance/node: restart-a
+    - type: dgxa100.80g
+      count: 1
+      labels:
+        nvidia.com/gpu.count: "8"
+        conformance/node: restart-b
     timeout: 1m
 # Another test can leave a cordon or a taint on a node of the same name.
 - id: reset
   type: UpdateNodes
   params:
     selectors:
-    - conformance/node: restart
+    - conformance/node: restart-a
+    - conformance/node: restart-b
     state:
       spec:
         unschedulable: false
         taints: []
+# Job A fills node a, so a scheduler that places job B on node a overbooks it.
+- id: cordon-b
+  type: UpdateNodes
+  params:
+    selectors:
+    - conformance/node: restart-b
+    state:
+      spec:
+        unschedulable: true
 - id: job-a
   type: SubmitObj
   params:
@@ -67,7 +82,17 @@ tasks:
   params:
     refTaskId: job-a
     status: Running
+    nodeLabels:
+      conformance/node: restart-a
     timeout: 1m
+- id: uncordon-b
+  type: UpdateNodes
+  params:
+    selectors:
+    - conformance/node: restart-b
+    state:
+      spec:
+        unschedulable: false
 - id: crash
   type: Configure
   params:
@@ -97,6 +122,8 @@ tasks:
   params:
     refTaskId: job-b
     status: Running
+    nodeLabels:
+      conformance/node: restart-b
     timeout: 2m
 - id: job-a-still-running
   type: CheckPod
