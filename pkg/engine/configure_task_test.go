@@ -731,3 +731,35 @@ func TestConfigureTopology(t *testing.T) {
 	_, err = newTask(map[string]interface{}{"type": "gb300", "topology": filepath.Join(t.TempDir(), "missing.yaml")})
 	require.ErrorContains(t, err, "missing.yaml")
 }
+
+// An update replaces the data of a config map and keeps the rest of it.
+func TestConfigureKeepsTheMetadataOfAnUpdatedConfigMap(t *testing.T) {
+	existing := &corev1.ConfigMap{Data: map[string]string{"old": "1"}}
+	existing.Name, existing.Namespace = "cfg", "ns"
+	existing.Labels = map[string]string{"app.kubernetes.io/managed-by": "Helm"}
+	existing.Annotations = map[string]string{"meta.helm.sh/release-name": "kueue"}
+	existing.APIVersion, existing.Kind = "v1", "ConfigMap"
+	var sent corev1.ConfigMap
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPut {
+			_ = json.NewDecoder(r.Body).Decode(&sent)
+		}
+		_ = json.NewEncoder(w).Encode(existing)
+	}))
+	defer ts.Close()
+	client, err := kubernetes.NewForConfig(&rest.Config{Host: ts.URL, ContentConfig: rest.ContentConfig{ContentType: "application/json"}})
+	require.NoError(t, err)
+	task := &ConfigureTask{
+		BaseTask: BaseTask{taskType: TaskConfigure, taskID: "configure"},
+		configureTaskParams: configureTaskParams{
+			ConfigMaps: []configmap{{Name: "cfg", Namespace: "ns", Data: map[string]string{"new": "2"}, Op: OpCreate}},
+		},
+		client: client,
+	}
+
+	require.NoError(t, task.updateConfigmaps(context.Background()))
+	require.Equal(t, map[string]string{"new": "2"}, sent.Data)
+	require.Equal(t, existing.Labels, sent.Labels)
+	require.Equal(t, existing.Annotations, sent.Annotations)
+}
