@@ -37,7 +37,7 @@ build:
 	  CGO_ENABLED=0 go build -a          \
 	    -o $(OUTPUT_DIR)/$${target}      \
 	    -ldflags '-extldflags "-static"' \
-	    $(CMD_DIR)/$${target};           \
+	    $(CMD_DIR)/$${target} || exit 1; \
 	done
 
 .PHONY: clean
