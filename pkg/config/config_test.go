@@ -139,6 +139,17 @@ func TestWorkflowPaths(t *testing.T) {
 	}
 }
 
+// With several files, an error has to say which one it is about.
+func TestWorkflowErrorNamesTheFile(t *testing.T) {
+	dir := t.TempDir()
+	good, bad := filepath.Join(dir, "a.yaml"), filepath.Join(dir, "b.yaml")
+	require.NoError(t, os.WriteFile(good, []byte("name: a\ntasks:\n- id: t\n  type: Sleep\n"), 0o600))
+	require.NoError(t, os.WriteFile(bad, []byte("name: b\ntask:\n- id: t\n  type: Sleep\n"), 0o600))
+
+	_, err := NewFromPaths(good+","+bad, nil)
+	require.EqualError(t, err, bad+": test b has no tasks")
+}
+
 func TestParsePaths(t *testing.T) {
 	testCases := []struct {
 		name  string
