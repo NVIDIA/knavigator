@@ -120,6 +120,14 @@ func Start(ctx context.Context, client kubernetes.Interface, opts HarnessOptions
 		if r.eventLog, err = openEventLog(opts.Dir, r.start); err != nil {
 			return nil, err
 		}
+		// Numbering restarts at 1, so partial files left by an earlier run would look current, also
+		// in a run that writes none.
+		if old, _ := filepath.Glob(filepath.Join(opts.Dir, "partial-*.json")); len(old) > 0 {
+			log.Infof("Results: removing %d partial files from an earlier run", len(old))
+			for _, f := range old {
+				_ = os.Remove(f)
+			}
+		}
 	}
 	// A Start that fails after events.jsonl was created closes it.
 	started := false
@@ -268,13 +276,6 @@ func (r *Recorder) partial(ctx context.Context, pods []Pod, jobs []Job, speedup 
 // ReportEvery writes the summary of the run so far to dir/partial-<n>.json every interval, so a
 // run that never drains still leaves numbers behind. Each file covers the whole run to that point.
 func (r *Recorder) ReportEvery(ctx context.Context, dir string, interval time.Duration, jobs func() []Job, speedup float64) {
-	// Numbering restarts at 1, so files left by an earlier run would look current.
-	if old, _ := filepath.Glob(filepath.Join(dir, "partial-*.json")); len(old) > 0 {
-		log.Infof("Results: removing %d partial files from an earlier run", len(old))
-		for _, f := range old {
-			_ = os.Remove(f)
-		}
-	}
 	// Reports continue while a stopped run drains, after ctx is canceled; Finish or Abort ends them.
 	ctx = context.WithoutCancel(ctx)
 	go func() {

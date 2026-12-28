@@ -263,6 +263,18 @@ func TestReportEveryWritesPartialFiles(t *testing.T) {
 	}, 5*time.Second, 20*time.Millisecond)
 }
 
+// A run without -results.report-interval writes no partial file, and still removes the old ones.
+func TestStartRemovesOldPartialFiles(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "partial-001.json")
+	require.NoError(t, os.WriteFile(old, []byte("{}\n"), 0o600))
+
+	rec, err := Start(context.Background(), fake.NewSimpleClientset(), HarnessOptions{Dir: dir})
+	require.NoError(t, err)
+	defer rec.halt()
+	require.NoFileExists(t, old)
+}
+
 func TestAbortStopsPartialReports(t *testing.T) {
 	rec, err := Start(context.Background(), fake.NewSimpleClientset(), HarnessOptions{})
 	require.NoError(t, err)
