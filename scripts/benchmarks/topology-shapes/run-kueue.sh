@@ -16,7 +16,8 @@
 
 set -e
 
-REPO_HOME=$(readlink -f "$(dirname "$(readlink -f "$0")")/../../..")
+# shellcheck source=../common.sh
+source "$(dirname "$(readlink -f "$0")")/../common.sh"
 
 usage() {
   echo "usage: $0 three-level|uneven|nvl72 <results-dir> [knavigator flags...]" >&2
@@ -46,18 +47,14 @@ esac
 SHAPE=$1
 RESULTS=$2
 shift 2
-# The workflows name their templates relative to the repository root, so the run starts there.
-# A relative results dir is taken from the caller's directory first.
-case "$RESULTS" in
-  /*) ;;
-  *) RESULTS="$PWD/${RESULTS#./}" ;;
-esac
-cd "$REPO_HOME"
+# The workflows name their templates relative to the repository root, so common.sh starts the run
+# there. A relative results dir or -kubeconfig is taken from the caller's directory.
+parse_args -results "$RESULTS" "$@"
 WORKFLOWS="$REPO_HOME/resources/benchmarks/topology-shapes/workflows"
 
 # The stall bound outlasts the quietest stretch of a run, the occupier's last minutes. Extra flags,
 # such as -var, pass through.
-"$REPO_HOME/bin/knavigator" -results "$RESULTS" -results.timeout 20m -results.stall 8m \
+"$REPO_HOME/bin/knavigator" -results.timeout 20m -results.stall 8m \
   -results.topology-labels "$OTHER_LABELS" -results.rack-label "$RACK_LABEL" \
-  -var "levels=$LEVELS" "$@" \
+  -var "levels=$LEVELS" "${KNAV_ARGS[@]}" \
   -workflow "$WORKFLOWS/{config-nodes-$SHAPE.yaml,config-kueue.yaml,run-$SHAPE.yaml$PENDING}"
