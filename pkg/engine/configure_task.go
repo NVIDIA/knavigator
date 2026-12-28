@@ -348,7 +348,7 @@ func (task *ConfigureTask) updateNamespaces(ctx context.Context) error {
 
 		case OpDelete:
 			err := task.client.CoreV1().Namespaces().Delete(ctx, ns.Name, metav1.DeleteOptions{})
-			if err != nil {
+			if err != nil && !errors.IsNotFound(err) {
 				return fmt.Errorf("%s: failed to delete namespace %s: %w", task.ID(), ns.Name, err)
 			}
 			log.Infof("Namespace %s deleted", ns.Name)
@@ -419,7 +419,7 @@ func (task *ConfigureTask) updatePriorityClasses(ctx context.Context) error {
 
 		case OpDelete:
 			err := task.client.SchedulingV1().PriorityClasses().Delete(ctx, pc.Name, metav1.DeleteOptions{})
-			if err != nil {
+			if err != nil && !errors.IsNotFound(err) {
 				return fmt.Errorf("%s: failed to delete PriorityClass %s: %w", task.ID(), pc.Name, err)
 			}
 			log.Infof("PriorityClass %s deleted", pc.Name)

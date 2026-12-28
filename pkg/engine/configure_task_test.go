@@ -731,3 +731,31 @@ func TestConfigureTopology(t *testing.T) {
 	_, err = newTask(map[string]interface{}{"type": "gb300", "topology": filepath.Join(t.TempDir(), "missing.yaml")})
 	require.ErrorContains(t, err, "missing.yaml")
 }
+
+// Deleting what is not there succeeds, as it does for a config map, so a teardown can run twice.
+func TestConfigureDeletesAnAbsentNamespaceAndPriorityClass(t *testing.T) {
+	code := http.StatusNotFound
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"kind": "Status", "apiVersion": "v1", "status": "Failure", "reason": http.StatusText(code), "code": code})
+	}))
+	defer ts.Close()
+	client, err := kubernetes.NewForConfig(&rest.Config{Host: ts.URL})
+	require.NoError(t, err)
+	task := &ConfigureTask{
+		BaseTask: BaseTask{taskType: TaskConfigure, taskID: "configure"},
+		configureTaskParams: configureTaskParams{
+			Namespaces:      []namespace{{Name: "gone", Op: OpDelete}},
+			PriorityClasses: []priorityClass{{Name: "gone", Op: OpDelete}},
+		},
+		client: client,
+	}
+	require.NoError(t, task.updateNamespaces(context.Background()))
+	require.NoError(t, task.updatePriorityClasses(context.Background()))
+
+	// Any other failure still fails the task.
+	code = http.StatusForbidden
+	require.ErrorContains(t, task.updateNamespaces(context.Background()), "failed to delete namespace gone")
+	require.ErrorContains(t, task.updatePriorityClasses(context.Background()), "failed to delete PriorityClass gone")
+}
