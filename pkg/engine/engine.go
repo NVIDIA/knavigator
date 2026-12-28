@@ -111,8 +111,8 @@ func (eng *Eng) GetTask(cfg *config.Task) (Runnable, error) {
 	eng.mutex.Lock()
 	defer eng.mutex.Unlock()
 
-	// A list item with nothing in it, such as "- " in YAML, is a nil task. The server does not
-	// validate the workflow, so it reaches here.
+	// A list item with nothing in it, such as "- " in YAML, is a nil task. Workflow validation
+	// rejects it, but a caller of the package can still pass one.
 	if cfg == nil {
 		return nil, errors.New("empty task")
 	}

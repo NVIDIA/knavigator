@@ -78,10 +78,25 @@ func TestWorkflowHandler(t *testing.T) {
 			minElapsed: sleepTimeout,
 		},
 		{
-			name:     "POST with an empty body runs an empty workflow and returns 200",
+			name:     "POST with an empty body returns 400",
 			method:   http.MethodPost,
 			body:     http.NoBody,
-			wantCode: http.StatusOK,
+			wantCode: http.StatusBadRequest,
+			wantBody: "Invalid workflow: test  has no tasks\n",
+		},
+		{
+			name:     "workflow with a misspelled tasks key returns 400",
+			method:   http.MethodPost,
+			body:     strings.NewReader("name: typo\ntask:\n- id: t1\n  type: Sleep\n"),
+			wantCode: http.StatusBadRequest,
+			wantBody: "Invalid workflow: test typo has no tasks\n",
+		},
+		{
+			name:     "task without an ID returns 400",
+			method:   http.MethodPost,
+			body:     strings.NewReader("tasks:\n- type: Sleep\n"),
+			wantCode: http.StatusBadRequest,
+			wantBody: "Invalid workflow: missing task ID for tasks[0]\n",
 		},
 		{
 			name:     "GET is rejected with 405",
@@ -102,14 +117,14 @@ func TestWorkflowHandler(t *testing.T) {
 			method:   http.MethodPost,
 			body:     strings.NewReader("tasks: ["),
 			wantCode: http.StatusBadRequest,
-			wantBody: "Invalid YAML format\n",
+			wantBody: "Invalid workflow: yaml: line 1: did not find expected node content\n",
 		},
 		{
 			name:     "YAML that is not a workflow returns 400",
 			method:   http.MethodPost,
 			body:     strings.NewReader("tasks: not-a-list"),
 			wantCode: http.StatusBadRequest,
-			wantBody: "Invalid YAML format\n",
+			wantBody: "Invalid workflow: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `not-a-list` into []*config.Task\n",
 		},
 		{
 			name:     "unreadable body returns 400",
@@ -133,11 +148,11 @@ func TestWorkflowHandler(t *testing.T) {
 			wantBody: "unsupported task type \"Bogus\"\n",
 		},
 		{
-			name:     "workflow with an empty task returns 500",
+			name:     "workflow with an empty task returns 400",
 			method:   http.MethodPost,
 			body:     strings.NewReader("name: bad\ntasks:\n- \n"),
-			wantCode: http.StatusInternalServerError,
-			wantBody: "empty task\n",
+			wantCode: http.StatusBadRequest,
+			wantBody: "Invalid workflow: empty task for tasks[0]\n",
 		},
 	}
 

@@ -30,7 +30,6 @@ import (
 	"time"
 
 	"github.com/oklog/run"
-	"go.yaml.in/yaml/v3"
 	log "k8s.io/klog/v2"
 
 	"github.com/NVIDIA/knavigator/pkg/config"
@@ -110,13 +109,14 @@ func (h *WorkflowHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer r.Body.Close() //nolint:errcheck // No check for the return value of Body.Close()
 
-	var workflow config.Workflow
-	if err = yaml.Unmarshal(body, &workflow); err != nil {
-		http.Error(w, "Invalid YAML format", http.StatusBadRequest)
+	// The same checks as for a workflow file, so a body that names no task is not reported as a run.
+	workflow, err := config.New(body)
+	if err != nil {
+		http.Error(w, "Invalid workflow: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	if err = engine.Run(r.Context(), h.eng, &workflow); err != nil {
+	if err = engine.Run(r.Context(), h.eng, workflow); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
