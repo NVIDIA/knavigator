@@ -133,6 +133,11 @@ func (eng *Eng) GetTask(cfg *config.Task) (Runnable, error) {
 		if _, ok := eng.objTypeMap[task.RefTaskID]; !ok {
 			return nil, fmt.Errorf("%s: unreferenced task ID %s", task.ID(), task.RefTaskID)
 		}
+		// Exec stores its objects under the task ID after it has created them. With an ID that is
+		// taken that fails, and cleanup would not know the objects.
+		if _, ok := eng.objInfoMap[cfg.ID]; ok {
+			return nil, fmt.Errorf("%s: duplicate task ID", task.ID())
+		}
 		return task, nil
 
 	case TaskSubmitTrace:
