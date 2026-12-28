@@ -139,15 +139,16 @@ func (task *CheckPodTask) checkPods(ctx context.Context, info *ObjInfo) error {
 			continue
 		}
 		log.V(4).Infof("Matched pod %s", pod.Name)
-		status := string(pod.Status.Phase)
-		if task.Count != nil && status != task.Status {
-			continue
+		if !task.inStatus(pod) {
+			if task.Count != nil {
+				continue
+			}
+			if task.Status == "" {
+				return fmt.Errorf("%s: pod %s has no node", task.ID(), pod.Name)
+			}
+			return fmt.Errorf("%s: pod %s, status %s, expected %s", task.ID(), pod.Name, pod.Status.Phase, task.Status)
 		}
 		count++
-
-		if status != task.Status {
-			return fmt.Errorf("%s: pod %s, status %s, expected %s", task.ID(), pod.Name, status, task.Status)
-		}
 
 		if err := task.verifyLabels(ctx, pod); err != nil {
 			return err
@@ -163,6 +164,15 @@ func (task *CheckPodTask) checkPods(ctx context.Context, info *ObjInfo) error {
 	}
 
 	return nil
+}
+
+// inStatus reports whether a pod is in the expected status. Without 'status' the task checks
+// node labels only, so every pod that has a node qualifies.
+func (task *CheckPodTask) inStatus(pod *v1.Pod) bool {
+	if task.Status == "" {
+		return pod.Spec.NodeName != ""
+	}
+	return string(pod.Status.Phase) == task.Status
 }
 
 // matchesAny reports whether name matches at least one expression, so a pod that matches
@@ -280,7 +290,7 @@ func (task *CheckPodTask) verifyPod(ctx context.Context, re []*regexp.Regexp, po
 			}
 			status := string(pod.Status.Phase)
 			log.V(4).Infof("Informer event for pod %s with status %s", pod.Name, status)
-			if status != task.Status {
+			if !task.inStatus(pod) {
 				return
 			}
 			if err := task.verifyLabels(ctx, pod); err != nil {
