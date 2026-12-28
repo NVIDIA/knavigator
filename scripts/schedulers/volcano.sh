@@ -27,7 +27,7 @@ helm repo add --force-update volcano-sh https://volcano-sh.github.io/helm-charts
 
 helm upgrade --install volcano volcano-sh/volcano -n volcano-system --create-namespace \
   --version=$VOLCANO_VERSION --wait \
-  --set-json 'affinity={"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"type","operator":"NotIn","values":["kwok"]}]}]}}}'
+  --set-json 'custom.default_affinity={"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"type","operator":"NotIn","values":["kwok"]}]}]}}}'
 
 for app in volcano-admission volcano-controller volcano-scheduler; do
   kubectl -n volcano-system wait --for=condition=ready pod -l app=$app --timeout=600s
