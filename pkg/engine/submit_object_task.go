@@ -215,7 +215,7 @@ func (task *SubmitObjTask) Exec(ctx context.Context) error {
 					log.Warningf("%s: cannot track the objects created before the failure: %v", task.ID(), setErr)
 				}
 				return fmt.Errorf("%s: failed to create resource %s %s: %v",
-					task.ID(), regObjParams.gvr[i].String(), crd.GetName(), err)
+					task.ID(), regObjParams.gvr[i].String(), obj.Metadata.Name, err)
 			}
 		}
 	}

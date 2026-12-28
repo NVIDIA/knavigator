@@ -489,7 +489,9 @@ func TestSubmitObjTaskExecTracksObjectsCreatedBeforeAFailure(t *testing.T) {
 		client:              client,
 		accessor:            eng,
 	}
-	require.ErrorContains(t, task.Exec(context.Background()), "failed to create resource")
+	err = task.Exec(context.Background())
+	require.Error(t, err)
+	require.Regexp(t, `failed to create resource g/v, Resource=jobs job\d+: `, err.Error(), "the error names the object")
 
 	info, err := eng.GetObjInfo("submit")
 	require.NoError(t, err, "the objects created before the failure are tracked")
