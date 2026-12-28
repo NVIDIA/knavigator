@@ -53,9 +53,9 @@ echo
 
 echo "***Environment Variables***"
 
-printf '%-32s: %s\n' PATH $PATH
+printf '%-32s: %s\n' PATH "$PATH"
 
-printf '%-32s: %s\n' LD_LIBRARY_PATH $LD_LIBRARY_PATH
+printf '%-32s: %s\n' LD_LIBRARY_PATH "$LD_LIBRARY_PATH"
 
 echo
 
