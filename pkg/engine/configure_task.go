@@ -442,10 +442,13 @@ func (task *ConfigureTask) updateConfigmaps(ctx context.Context) error {
 				},
 				Data: cm.Data,
 			}
-			_, err := task.client.CoreV1().ConfigMaps(cm.Namespace).Get(ctx, cm.Name, metav1.GetOptions{})
+			cur, err := task.client.CoreV1().ConfigMaps(cm.Namespace).Get(ctx, cm.Name, metav1.GetOptions{})
 			if err == nil {
 				op = "update"
-				_, err = task.client.CoreV1().ConfigMaps(cm.Namespace).Update(ctx, cmap, metav1.UpdateOptions{})
+				// Only the data changes: the labels and annotations of a config map that a chart
+				// installed stay.
+				cur.Data = cm.Data
+				_, err = task.client.CoreV1().ConfigMaps(cm.Namespace).Update(ctx, cur, metav1.UpdateOptions{})
 			} else if errors.IsNotFound(err) {
 				op = "create"
 				_, err = task.client.CoreV1().ConfigMaps(cm.Namespace).Create(ctx, cmap, metav1.CreateOptions{})
