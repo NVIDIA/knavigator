@@ -189,7 +189,7 @@ func newFromFile(path string, vars Vars, used map[string]bool) (*Workflow, error
 
 	cfg, err := New(data)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	cfg.Path, cfg.Digest = path, Digest(data)
 	return cfg, nil
