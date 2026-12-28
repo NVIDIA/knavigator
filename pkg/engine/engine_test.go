@@ -146,3 +146,17 @@ func TestExecRunnable(t *testing.T) {
 		})
 	}
 }
+
+// A second SubmitObj with an ID that is taken fails before it creates anything.
+func TestGetTaskRejectsADuplicateSubmitObjID(t *testing.T) {
+	eng, err := New(nil, nil, true)
+	require.NoError(t, err)
+	eng.objTypeMap["reg"] = &RegisterObjParams{}
+	cfg := &config.Task{ID: "job", Type: TaskSubmitObj, Params: map[string]interface{}{"refTaskId": "reg"}}
+
+	_, err = eng.GetTask(cfg)
+	require.NoError(t, err)
+	require.NoError(t, eng.SetObjInfo("job", &ObjInfo{}))
+	_, err = eng.GetTask(cfg)
+	require.EqualError(t, err, "SubmitObj/job: duplicate task ID")
+}
