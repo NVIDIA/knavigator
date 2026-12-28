@@ -187,7 +187,9 @@ func Summarize(pods []Pod, jobs []Job, gpuCapacity float64, end time.Time, opt O
 			}
 			e.Pods++
 			e.GPUHours += p.GPUs * fin.Sub(p.Scheduled).Hours()
-			priorityJobs[p.Priority][p.Job] = true
+			if p.Job != "" { // pods that belong to no submitted job
+				priorityJobs[p.Priority][p.Job] = true
+			}
 		}
 		podWaits = append(podWaits, p.Scheduled.Sub(p.Created).Seconds())
 		if scheduled[p.Job] == nil {
