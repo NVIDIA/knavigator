@@ -266,3 +266,45 @@ func TestCheckPodsCountsAPodOnce(t *testing.T) {
 	info := &ObjInfo{Namespace: "default", PodCount: 1, PodRegexp: []string{`^job-`, `-0$`}}
 	require.NoError(t, task.checkPods(context.Background(), info))
 }
+
+// Without 'status' the task checks node labels only: a pod counts once it has a node,
+// whatever its phase.
+func TestCheckPodWithNodeLabelsOnly(t *testing.T) {
+	pods := []v1.Pod{{ObjectMeta: metav1.ObjectMeta{Name: "job-0"}, Spec: v1.PodSpec{NodeName: "n1"}, Status: v1.PodStatus{Phase: v1.PodRunning}}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/v1/nodes/n1" {
+			fmt.Fprint(w, `{"apiVersion":"v1","kind":"Node","metadata":{"name":"n1","labels":{"zone":"a"}}}`)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(v1.PodList{Items: pods})
+	}))
+	defer srv.Close()
+	client, err := kubernetes.NewForConfig(&rest.Config{Host: srv.URL})
+	require.NoError(t, err)
+
+	newTask := func(zone string) *CheckPodTask {
+		task := &CheckPodTask{BaseTask: BaseTask{taskType: TaskCheckPod, taskID: "check"}, client: client}
+		require.NoError(t, task.validate(map[string]interface{}{"refTaskId": "job", "nodeLabels": map[string]string{"zone": zone}}))
+		return task
+	}
+	info := &ObjInfo{Namespace: "default", PodCount: 1, PodRegexp: []string{`^job-`}}
+	re := []*regexp.Regexp{regexp.MustCompile(`^job-`)}
+
+	require.NoError(t, newTask("a").checkPods(context.Background(), info))
+	require.EqualError(t, newTask("b").checkPods(context.Background(), info),
+		"CheckPod/check: pod 'job-0' was scheduled on node 'n1' without label 'zone=b'")
+
+	errs := make(chan error, 1)
+	newTask("a").verifyPod(context.Background(), re, utils.NewSyncMap(), 1, &pods[0], errs)
+	require.Len(t, errs, 1)
+	require.NoError(t, <-errs)
+
+	// A pod that has no node yet is not checked: the watch waits for it, the single check fails.
+	pods[0].Spec.NodeName = ""
+	podMap := utils.NewSyncMap()
+	newTask("a").verifyPod(context.Background(), re, podMap, 1, &pods[0], errs)
+	require.Empty(t, errs)
+	require.Zero(t, podMap.Size())
+	require.EqualError(t, newTask("a").checkPods(context.Background(), info), "CheckPod/check: pod job-0 has no node")
+}
