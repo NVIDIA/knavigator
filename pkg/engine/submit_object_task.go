@@ -273,6 +273,10 @@ func (task *SubmitObjTask) getGenericObjects(regObjParams *RegisterObjParams) ([
 				return nil, nil, 0, nil, fmt.Errorf("%s: document %d of the template renders no object", task.ID(), j+1)
 			}
 		}
+		// Without nameFormat the template names the object.
+		if len(names[i]) == 0 && len(objs[i]) != 0 {
+			task.Params["_NAME_"] = objs[i][0].Metadata.Name
+		}
 
 		if regObjParams.podNameTpl != nil {
 			// The pod name format is a regexp, not YAML: ExecTemplate's conversion to JSON

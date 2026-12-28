@@ -386,6 +386,19 @@ func TestGetGenericObjectsKeepsPodNameEscapes(t *testing.T) {
 	require.Regexp(t, podRegexp[0], "job1-0-abcde")
 }
 
+// Without nameFormat the template names the object, and podNameFormat gets that name.
+func TestGetGenericObjectsNamesPodsAfterTheTemplate(t *testing.T) {
+	objTpl, err := template.New("job").Parse("apiVersion: batch/v1\nkind: Job\nmetadata:\n  name: myjob\n")
+	require.NoError(t, err)
+	podNameTpl, err := template.New("podname").Parse(`{{._NAME_}}-\d+`)
+	require.NoError(t, err)
+	task := &SubmitObjTask{submitObjTaskParams: submitObjTaskParams{Count: 1, Params: map[string]interface{}{}}}
+
+	_, _, _, podRegexp, err := task.getGenericObjects(&RegisterObjParams{objTpl: []*template.Template{objTpl}, podNameTpl: podNameTpl})
+	require.NoError(t, err)
+	require.Equal(t, []string{`myjob-\d+`}, podRegexp)
+}
+
 // With canExist, an object that already exists must be skipped while the
 // remaining objects are still created and the task info is registered.
 func TestSubmitObjTaskExecCanExistContinues(t *testing.T) {
