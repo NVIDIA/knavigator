@@ -30,7 +30,7 @@ spec:
     env: []
     svc: []
   maxRetry: 5
-  queue: default
+  queue: {{ if .queue }}"{{.queue}}"{{ else }}default{{ end }}
   tasks:
   - replicas: {{.replicas}}
     name: test
@@ -55,4 +55,5 @@ spec:
             requests:
               cpu: "{{.cpu}}"
               memory: {{.memory}}
+              nvidia.com/gpu: "{{.gpu}}"
       restartPolicy: OnFailure
