@@ -304,6 +304,18 @@ func TestSummarizeEvictionsByPriority(t *testing.T) {
 	require.Equal(t, 840.0, s.EvictionsByPriority[0].GPUHours)
 }
 
+// An evicted pod of no submitted job is a pod of its priority, not a job, as in jobs_evicted.
+func TestSummarizeEvictionsByPriorityWithoutAJob(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	pods := []Pod{{Namespace: "default", Name: "clogger-0", GPUs: 1, Phase: phaseDeleted,
+		Created: t0, Scheduled: t0, Finished: t0.Add(time.Hour)}}
+
+	s := Summarize(pods, nil, 8, t0.Add(2*time.Hour), Options{})
+
+	require.Zero(t, s.JobsEvicted)
+	require.Equal(t, []PriorityEvictions{{Priority: 0, Pods: 1, Jobs: 0, GPUHours: 1}}, s.EvictionsByPriority)
+}
+
 func TestSummarizeNoEvictionsByPriority(t *testing.T) {
 	s := Summarize(nil, nil, 8, time.Now(), Options{})
 	require.Empty(t, s.EvictionsByPriority)
